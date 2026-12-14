@@ -16,8 +16,8 @@ audit`) mirrors the reference tool until this repo's own line replaces it
 
 **Product posture:** mulch is a standalone tool — the `mulch` CLI is a
 product of its own — while `crates/mulch` (the lib) is at the same time
-the native expertise engine that denkhaus/fabro embeds. The lib's public
-API is therefore an integration surface for fabro, not an internal
+its embeddable expertise engine. The lib's public API is therefore an
+integration surface for embedding consumers, not an internal
 convenience; changes to it are integration-relevant. It carries the
 store IO (`StoreFiles`, whose `registry()` is the merged type view —
 the six builtins plus the config's validated `custom_types`, with
@@ -30,14 +30,14 @@ write-model helpers built on them (`UpsertPlan`, `OutcomeEntry`,
 (`move_to_archive`/`revive`, whose `TransactionError` names the failed
 half); commands render, the lib decides.
 
-Freeze policy (ADR-0023 in denkhaus/fabro): no upstream following. The
+Freeze policy (ADR-0008): no upstream following. The
 format is frozen on our side; we extend additively for our own reasons.
 The round-trip suite stays runnable against future upstream releases as
 an alarm, never as an obligation.
 
 Phase scope beyond parity: the canonical-domain layer — alias resolution
 for fragmented domain names (develop/dev-loop/develop-loop/devloop/…)
-— moves to this repo per ADR-0023; it lands as an additive resolution
+— moves to this repo per ADR-0006; it lands as an additive resolution
 step, never a destructive merge of existing domains.
 
 Format credit: [jayminwest/mulch](https://github.com/jayminwest/mulch) —
@@ -404,15 +404,14 @@ behavior battery froze the resulting bytes as our own pins):
 Bootstrap. The work is tracked in this repo's own `.seeds/` tracker
 (denkhaus/seeds format): format core + round-trip suite, CLI parity,
 and the self-hosting cutover (the `mulch` binary replacing `ml` for this
-repo's own `.mulch/` store) are the bootstrap seeds. The develop loop
-runs on the fabro platform against `origin/main` — no upstream mirror.
+repo's own `.mulch/` store) are the bootstrap seeds. The local iterate
+loop develops directly on `main` — no upstream mirror.
 
 ## Toolchain
 
-This repo deliberately owns NO toolchain image (reuse is key): runs
-execute on the server-managed `mulch-toolchain` environment pinning the
-shared `ghcr.io/denkhaus/seeds-toolchain:<sha12>` image (owned and built
-by denkhaus/seeds). Environment-level changes land in the seeds repo.
+This repo deliberately owns NO toolchain image: CI builds and tests
+with the rustup-pinned toolchain (`nightly-2026-09-22`) directly in the
+GitHub workflows.
 
 ## Build & test
 

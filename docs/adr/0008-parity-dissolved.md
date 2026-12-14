@@ -12,9 +12,8 @@ sprint 56: name-for-name, position-for-position command surface,
 every command under a differential battery) and cut over to
 self-hosting (ADR-0007). The differential battery proves parity by
 running BOTH binaries and comparing bytes — maintaining that
-comparison is now the remaining coupling to the retired tool. fabro
-does not embed the mulch lib today (and has itself moved away from
-seeds for distributed-state reasons), so no consumer forces
+comparison is now the remaining coupling to the retired tool. No
+external consumer embeds the mulch lib today, so nothing forces
 byte-level behavior parity either.
 
 ## Decision (user, 2026-10-29)
@@ -41,8 +40,8 @@ resolving it more carefully.)
    memory and may be changed deliberately.
 4. The toolchain-image question (mulch-222d) resolves as wontfix:
    if run environments ever need the binary, the image is REBUILT
-   (then with nushell scripts — fabro's standard scripting language;
-   noted for every future script in this ecosystem).
+   (then with nushell scripts — the standard scripting language of
+   this ecosystem; noted for every future script).
 
 ## Consequences
 

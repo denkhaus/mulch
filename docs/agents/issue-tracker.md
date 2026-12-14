@@ -9,19 +9,19 @@ Issues (explicitly unused, see `AGENTS.md`). Seed ids carry the prefix
 
 - **Create**: `seeds create --title "..." --type <task|bug|feature|epic> --priority <0-4> --desc "..."`. Filers file UNASSIGNED: never pass `--assignee` — new seeds land in the backlog; assignment is the operator's ownership switch.
 - **Read one**: `seeds show <id> --format json` — the supported read path; never parse `.seeds/issues.jsonl` by hand. JSON shape: a single id returns `{"issue": …}`; several ids return `{"issues": [...]}`.
-- **List / queue**: `seeds ready --assignee fabro --limit 200` (unblocked, line-assigned); `seeds list --format json --assignee fabro --limit 200` for the full picture. Always `--limit 200` — the default 50 silently truncates.
-- **Claim**: `seeds update <id> --status in_progress --assignee fabro`.
+- **List / queue**: `seeds ready --limit 200` (unblocked); `seeds list --format json --limit 200` for the full picture. Always `--limit 200` — the default 50 silently truncates.
+- **Claim**: `seeds update <id> --status in_progress`.
 - **Amend body**: `seeds update <id> --description "<full corrected body>"` (replaces wholesale — re-emit the complete body).
 - **Labels**: `--labels a,b` on create; `seeds update <id> --set-labels a,b` relabels.
-- **Close**: never hand-close from a run — the deterministic Closeout step closes approved seeds; the planner's one exception is the superseded close with a mandatory `--reason`. Operator-surface sessions (no run) may close with a reason.
+- **Close**: this loop closes its own tickets explicitly with a mandatory `--reason` referencing the commits — read the hash from `git log` in the same cell, never from memory.
 - **Dependencies**: `seeds dep add <issue> <depends-on>` / `seeds dep remove <issue> <depends-on>` / `seeds dep list <issue>`.
 - **Search**: `seeds search "<keyword>" --format compact` (AND-strict — one keyword per query).
 
 ## Ownership
 
-The develop line works EXCLUSIVELY on seeds assigned to `fabro`
-(`--assignee fabro` on every list/ready call). Unassigned seeds
-are the backlog; the user's veto is reassign or unassign.
+Seeds are worked UNASSIGNED: claiming sets `in_progress`, not an
+assignee. Unassigned seeds are the backlog; assignment stays the
+operator's ownership switch (veto: reassign or unassign).
 
 ## When a skill says "publish to the issue tracker"
 

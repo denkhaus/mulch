@@ -75,7 +75,8 @@ pub use upsert::{
 };
 
 /// The reference implementation this crate is read+write compatible with
-/// (README format-compatibility promise; ADR-0023 in denkhaus/fabro).
+/// (README format-compatibility promise; the contract is pinned by this
+/// repo's schema tests, ADR-0008).
 pub const COMPAT_TARGET: &str = "@os-eco/mulch-cli 0.10.7";
 
 #[cfg(test)]

@@ -1,7 +1,4 @@
 target/
-.fabro/bin/
-.fabro/cook/
-.fabro/blobs/
 .fusion/
 .pi/
 .worktrees/

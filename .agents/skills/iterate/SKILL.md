@@ -1,6 +1,6 @@
 ---
 name: iterate
-description: 'The mulch LOCAL development loop (independent of the fabro develop line). Drive the project forward in sprints: grilling sessions with docs at decision points, implementation in working mode (git commits, mulch, seeds, quality gates), automatic code-review after every sprint, improve-codebase-architecture after every 3rd sprint, a rust-security review after every 5th sprint, and a self-reflection phase that evolves this skill from session learnings. Runs when the user says "iterate", "weiter", "mach weiter", or asks to advance the project.'
+description: 'The mulch LOCAL development loop. Drive the project forward in sprints: grilling sessions with docs at decision points, implementation in working mode (git commits, mulch, seeds, quality gates), automatic code-review after every sprint, improve-codebase-architecture after every 3rd sprint, a rust-security review after every 5th sprint, and a self-reflection phase that evolves this skill from session learnings. Runs when the user says "iterate", "weiter", "mach weiter", or asks to advance the project.'
 ---
 
 # Iterate — the mulch local development loop
@@ -9,15 +9,13 @@ One iteration = one **sprint**: a coherent unit of work (milestone step, ticket,
 review-fix round). Sprints are counted per project (state file below).
 
 **mulch's own development loop** (user directives 2026-10-03 and
-2026-10-06): mulch is a STANDALONE tool whose lib crate fabro natively
-embeds — this loop develops mulch on its own account, directly on
-`main`, committing via git, opening no PRs, assigning no
-seeds to `fabro`, and never touching `.fabro/workflows`. After every
-sprint closeout `main` IS PUSHED to `origin/main` (through the push gate,
-fast-forward only) so the work is available on other machines — pushing
-is not reviewing: run PRs stay the engine's business and land only on an
-explicit user order. Remember the
-crate is an integration surface for fabro: lib API changes are
+2026-10-06; decoupled from the external platform 2026-12-14,
+ADR-0009): mulch is a STANDALONE tool — this loop develops mulch on
+its own account, directly on `main`, committing via git and opening
+no PRs. After every sprint closeout `main` IS PUSHED to `origin/main`
+(fast-forward only) so the work is available on other machines —
+pushing is not reviewing. Remember the
+crate is an integration surface for embedders: lib API changes are
 integration-relevant.
 
 This skill is deliberately THIN. All process knowledge lives cross-referenced
@@ -82,9 +80,9 @@ policy, per AGENTS.md) governs all Rust code here — planning, writing, testing
   with options; do NOT silently script around it for sprints.
 - Run `seeds ready` (it lists assigned tickets too) and pick the
   highest-priority unblocked ticket from the UNASSIGNED ones.
-  **Ownership rule**: seeds assigned to `fabro` belong
-  to the develop line — leave them; this loop claims tickets WITHOUT
-  `--assignee`. The user's explicit pick outranks priority order. Several
+  **Ownership rule**: seeds are worked UNASSIGNED — claiming sets
+  `in_progress`, never an assignee (assignment stays the user's
+  ownership switch). The user's explicit pick outranks priority order. Several
   ready and the pick is not obvious? Record pick + reason on the CHOSEN
   ticket (`seeds update <id> --append-description "$(cat /tmp/x.txt)"` —
   `seeds update` has `--append-description`/`--set-description`/
@@ -147,8 +145,7 @@ architecture direction, milestone content, go/no-go):
   records — every durable artifact. Session conversation may be
   German; what the repo keeps is not.
 - **Claim**: `seeds update <id> --status in_progress` — never with
-  `--assignee fabro` (that is the user's ownership switch for the develop
-  line).
+  `--assignee` (assignment stays the user's ownership switch).
 - **Code policy while writing**: the rust-style-guide governs every Rust
   edit — load `guidelines.md` and only the pages the task needs (routing
   table in the skill) BEFORE writing code, and NAME the loaded pages in the
@@ -264,9 +261,8 @@ Aggregate both axes, fix findings, commit via git, then close the ticket
 with `seeds close --reason` referencing the commits — and READ the hash
 from `git log` in the same cell, never from memory (sprint 53: one close
 reason carried a placeholder hash and needed a reopen+reclose; close
-reasons are immutable after the fact). (AGENTS.md's "never
-close by hand" binds the fabro develop line's runs — this local loop closes
-its own tickets explicitly.) Before the fold commit:
+reasons are immutable after the fact). (This local loop closes its own
+tickets explicitly, per AGENTS.md.) Before the fold commit:
 grep-verify EVERY claimed fix against the code in the same cell — the
 claim-without-land class (an assert-abort mid-batched-python-cell lands the
 EARLIER writes and silently kills the later ones) extends to every claimed
@@ -338,7 +334,8 @@ After EVERY sprint close run the **code-review** skill (both axes —
 see step 4); set `last_code_review_at_sprint` in the state file.
 
 After every **3 completed sprints** (sprint count from the state file), run
-the **improve-codebase-architecture** skill (global): explorer subagent, HTML report served on a localhost URL
+the **improve-codebase-architecture** skill (repo-local,
+`.agents/skills/`): explorer subagent, HTML report served on a localhost URL
 (never xdg-open, never a file path — user policy), work the Strong
 candidates as a chain (grill the chosen order), fold judgement calls
 opportunistically. Candidate filing is TIERED (user directive 2026-10-25):
@@ -387,15 +384,14 @@ Procedure (driven by Mulch; do not bloat the skill):
    decision`, evidence = the commit touching this skill) so future sessions
    see WHY the loop looks like this.
 5. Update the sprint counter and last-reflection pointer in the state file.
-6. Push `main` through the push gate exactly as AGENTS.md specifies it
-   (two layers, one unpiped cell, fast-forward only) — the sprint's
+6. Push `main` exactly as AGENTS.md specifies it (fast-forward
+   only: `git fetch` + `git pull --ff-only`, then `git push origin
+   main`) — the sprint's
    closeout commit must reach `origin/main` so the work is available on
-   other machines. Run PRs stay out of scope (explicit user order only).
+   other machines.
 
 This skill is a LOCAL loop asset owned by this loop (user directive
-2026-10-03): it evolves through its own reflection procedure. The
-`.fabro/**` develop-line rule (loop assets evolve through seeds, friction
-goes to the journal) is untouched — never edit `.fabro/` assets in-pass.
+2026-10-03): it evolves through its own reflection procedure.
 
 ## Delegation (user directive 2026-10-03, extended 2026-10-11)
 
@@ -486,7 +482,8 @@ found in a handoff-shaped file belongs in one of those four.
 ```
 
 The state's unit is the SPRINT OBJECT `{"sprint": N, "notes": […]}`
-(user directive 2026-10-26, structure ported from fabro): a sprint can
+(user directive 2026-10-26, structure ported from the earlier external
+line): a sprint can
 carry SEVERAL notes (the close note, a gate note, a correction), the
 record doubles as its own archive row, and further fields get
 introduced per need without touching the rotation script.
@@ -524,16 +521,17 @@ procedure: it changes the file, not the loop.
 
 ## Pointers (read, don't duplicate)
 
-- Format contract + product direction: `README.md`; basis ADR-0023 in
-  denkhaus/fabro
+- Format contract + product direction: `README.md`; the contract is
+  pinned by the repo's own schema tests (ADR-0008)
 - Process decisions + milestones: seeds tickets (`seeds show`)
 - Domain expertise: `.mulch/expertise/` (`mulch prime`, `mulch search`) — domains:
   rust, tooling, nushell, dev-loop, mulch-compat, testing
 - Working-mode details: AGENTS.md, this skill, memories
 - Code policy (Rust): `.agents/skills/rust-style-guide/SKILL.md` — binding
   for writing, planning, reviewing, and testing Rust in every step;
-  repo-local copy of the `.fabro/skills/` original — when the fabro line
-  updates its vendored copy, refresh this one (drift-check at reflection)
+  the loop's own binding original (authoritative since the
+  2026-12-14 decoupling, ADR-0009)
 - Skills used by this loop: grilling, domain-modeling, code-review,
-  codebase-design, research, improve-codebase-architecture (global);
-  rust-style-guide (repo-local copy, see above)
+  codebase-design, research, improve-codebase-architecture
+  (repo-local, `.agents/skills/`);
+  rust-style-guide (repo-local, see above)

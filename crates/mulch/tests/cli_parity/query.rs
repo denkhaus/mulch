@@ -18,22 +18,34 @@ use super::support::*;
 const CORPUS_CONFIG: &str = "version: '1'\ndomains:\n  dev: {}\n  ops: {}\n  empty: {}\n";
 
 /// dev: one record per family — ★2 pattern (files + tags), a failed
-/// convention, an outcome-less guide. Fixed stamps keep ages and ids
-/// deterministic.
-const DEV_LINES: &str = concat!(
-    "{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-01T10:00:00.000Z\",\"name\":\"Alpha One\",\"description\":\"first alpha pattern\",\"files\":[\"src/lib.rs\"],\"tags\":[\"Rust\"],\"id\":\"mx-aaa001\",\"outcomes\":[{\"status\":\"success\",\"recorded_at\":\"2026-10-02T10:00:00.000Z\"},{\"status\":\"success\",\"recorded_at\":\"2026-10-03T10:00:00.000Z\"}]}\n",
-    "{\"type\":\"convention\",\"classification\":\"foundational\",\"recorded_at\":\"2026-10-01T11:00:00.000Z\",\"content\":\"always use rustfmt\",\"id\":\"mx-aaa002\",\"outcomes\":[{\"status\":\"failure\",\"recorded_at\":\"2026-10-02T11:00:00.000Z\"}]}\n",
-    "{\"type\":\"guide\",\"classification\":\"observational\",\"recorded_at\":\"2026-10-01T12:00:00.000Z\",\"name\":\"Guido\",\"description\":\"beta guide\",\"id\":\"mx-aaa003\"}\n",
-);
+/// convention, an outcome-less guide. Stamps are runtime-relative
+/// (mulch-81ab): the ages render "28d ago" forever.
+fn dev_lines() -> String {
+    let stamp = days_ago_stamp(28);
+    let outcome_one = days_ago_stamp(27);
+    let outcome_two = days_ago_stamp(26);
+    format!(
+        "{{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\"{stamp}\",\"name\":\"Alpha One\",\"description\":\"first alpha pattern\",\"files\":[\"src/lib.rs\"],\"tags\":[\"Rust\"],\"id\":\"mx-aaa001\",\"outcomes\":[{{\"status\":\"success\",\"recorded_at\":\"{outcome_one}\"}},{{\"status\":\"success\",\"recorded_at\":\"{outcome_two}\"}}]}}\n\
+         {{\"type\":\"convention\",\"classification\":\"foundational\",\"recorded_at\":\"{stamp}\",\"content\":\"always use rustfmt\",\"id\":\"mx-aaa002\",\"outcomes\":[{{\"status\":\"failure\",\"recorded_at\":\"{outcome_one}\"}}]}}\n\
+         {{\"type\":\"guide\",\"classification\":\"observational\",\"recorded_at\":\"{stamp}\",\"name\":\"Guido\",\"description\":\"beta guide\",\"id\":\"mx-aaa003\"}}\n"
+    )
+}
 
 /// ops: one pattern tagged for the tag/file filters.
-const OPS_LINES: &str = "{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-01T13:00:00.000Z\",\"name\":\"Ops Pat\",\"description\":\"gamma ops pattern\",\"files\":[\"deploy/ops.sh\"],\"tags\":[\"ops\"],\"id\":\"mx-bbb001\"}\n";
+fn ops_lines() -> String {
+    format!(
+        "{{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\"{}\",\"name\":\"Ops Pat\",\"description\":\"gamma ops pattern\",\"files\":[\"deploy/ops.sh\"],\"tags\":[\"ops\"],\"id\":\"mx-bbb001\"}}\n",
+        days_ago_stamp(28)
+    )
+}
 
 /// Seeds the corpus store and pins the domain files' mtimes.
 fn corpus(dir: &Path) {
+    let dev = dev_lines();
+    let ops = ops_lines();
     write_seed_with_config(dir, CORPUS_CONFIG, &[
-        ("dev", DEV_LINES),
-        ("ops", OPS_LINES),
+        ("dev", dev.as_str()),
+        ("ops", ops.as_str()),
         ("empty", ""),
     ]);
     age_domain_files(dir, &["dev", "ops", "empty"]);
@@ -302,16 +314,32 @@ fn query_json_envelope_pins_the_payload() {
         .split("\"records\": [")
         .nth(1)
         .expect("records array");
+    // the stamps echo disk bytes verbatim; read them back from the
+    // output so the byte pin around them stays exact without
+    // freezing a calendar date (mulch-81ab)
+    let stamp = first_record
+        .split("\"recorded_at\": \"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .expect("pattern recorded_at")
+        .to_string();
+    let outcome_stamp = first_record
+        .split("\"recorded_at\": \"")
+        .nth(2)
+        .and_then(|s| s.split('"').next())
+        .expect("outcome recorded_at")
+        .to_string();
+    let expected_prefix = "\n        {\n          \"type\": \"pattern\",\n          \"classification\": \
+         \"tactical\",\n          \"recorded_at\": \"<STAMP>\",\n          \
+         \"name\": \"Alpha One\",\n          \"description\": \"first alpha pattern\",\n          \
+         \"files\": [\n            \"src/lib.rs\"\n          ],\n          \"tags\": [\n            \
+         \"Rust\"\n          ],\n          \"id\": \"mx-aaa001\",\n          \"outcomes\": [\n            \
+         {\n              \"status\": \"success\",\n              \"recorded_at\": \
+         \"<OUTCOME_STAMP>\"\n            }"
+        .replace("<STAMP>", &stamp)
+        .replace("<OUTCOME_STAMP>", &outcome_stamp);
     assert!(
-        first_record.starts_with(
-            "\n        {\n          \"type\": \"pattern\",\n          \"classification\": \
-             \"tactical\",\n          \"recorded_at\": \"2026-10-01T10:00:00.000Z\",\n          \
-             \"name\": \"Alpha One\",\n          \"description\": \"first alpha pattern\",\n          \
-             \"files\": [\n            \"src/lib.rs\"\n          ],\n          \"tags\": [\n            \
-             \"Rust\"\n          ],\n          \"id\": \"mx-aaa001\",\n          \"outcomes\": [\n            \
-             {\n              \"status\": \"success\",\n              \"recorded_at\": \
-             \"2026-10-02T10:00:00.000Z\"\n            }"
-        ),
+        first_record.starts_with(&expected_prefix),
         "key order follows the disk, outcomes last: {first_record}"
     );
     // --all appends the ops domain and the empty domain (records [])

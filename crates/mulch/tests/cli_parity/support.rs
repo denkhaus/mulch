@@ -38,6 +38,18 @@ mod common;
 
 pub(crate) use common::TempDir;
 
+/// A runtime-relative RFC3339 stamp `days`+12h in the past (hours
+/// units, the Timestamp-arithmetic precedent below). The half-day
+/// margin keeps `Math.floor(age)` at exactly `days` for the whole
+/// test run — fixed calendar stamps aged past the 14-day tactical
+/// shelf and rotted four byte pins in six weeks (mulch-81ab: a
+/// "28d ago" compact pin rendered "74d ago", audit's one-stale
+/// fixture grew nine more stale records, doctor --fix pruned
+/// fixtures it used to keep).
+pub(crate) fn days_ago_stamp(days: i64) -> String {
+    (jiff::Timestamp::now() - jiff::Span::new().hours(days * 24 + 12)).to_string()
+}
+
 /// Replaces volatile ISO timestamps with a stable marker.
 pub(crate) fn normalize(text: &str) -> String {
     regex_free_iso(text)

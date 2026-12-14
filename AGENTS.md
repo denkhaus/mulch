@@ -2,9 +2,9 @@
 
 Native Rust implementation of the mulch structured-expertise format
 (the `ml` CLI, `@os-eco/mulch-cli`). Format-compatibility contract and
-product direction live in `README.md`; the deciding record is ADR-0023
-in denkhaus/fabro. Sister repo of denkhaus/seeds (this loop was cloned
-from the seeds pattern).
+product direction live in `README.md`; the contract is pinned by this
+repo's own schema tests (ADR-0008). Sister repo of denkhaus/seeds
+(this loop was cloned from the seeds pattern).
 
 ## Build and test
 
@@ -15,15 +15,11 @@ from the seeds pattern).
   nightly; install with `rustup toolchain install nightly-2026-09-22
   --profile minimal --component clippy,rustfmt`)
 - `cargo +nightly-2026-09-22 clippy --workspace --all-targets -- -D warnings`
-- `just qualitygate` — the develop loop's touched-crates gate
+- `just qualitygate` — the loop's touched-crates gate
 - Reference `ml` TS source — HISTORICAL (ADR-0008 dissolved parity;
   read it for format questions only, no tool runs it):
   `~/.local/share/mise/installs/npm-os-eco-mulch-cli/0.10.7/
   node_modules/@os-eco/mulch-cli/src` while an install remains
-- No toolchain image recipe here: runs use the SHARED
-  `ghcr.io/denkhaus/seeds-toolchain` image (owned by denkhaus/seeds)
-  through the server-managed `mulch-toolchain` environment. Environment-
-  level changes land in the seeds repo, never here.
 
 The Rust toolchain is owned by rustup (pinned `nightly-2026-09-22`);
 mise owns just/bun/nushell/ripgrep; this repo's OWN `mulch` binary
@@ -40,13 +36,10 @@ not GitHub Issues. Seed ids carry the prefix `mulch-`.
 - **Session start:** run `seeds prime`.
 - **Filers file UNASSIGNED.** Agents that file seeds create them without
   `--assignee` — new seeds land unassigned in the backlog.
-- **The develop line only works on seeds assigned to `fabro`.** The
-  planner lists candidates with `seeds ready --assignee fabro --limit 200`.
-  Assignment is the user's ownership switch (veto: reassign or unassign).
-- **Claim:** `seeds update <id> --status in_progress --assignee fabro`.
-- **Close:** never by hand from a run — the deterministic Closeout step
-  closes approved seeds; the planner's one exception is the superseded
-  close with a mandatory `--reason`.
+- **Claim:** `seeds update <id> --status in_progress`.
+- **Close:** this loop closes its own tickets explicitly with a
+  mandatory reason referencing the commits — and reads the commit hash
+  from `git log` in the same cell, never from memory.
 - Supported read path: `seeds show <id> --format json`. Never parse
   `.seeds/issues.jsonl` by hand.
 - **Never parse raw tracker files; never invent seeds flags.**
@@ -74,83 +67,28 @@ not GitHub Issues. Seed ids carry the prefix `mulch-`.
   `git commit` batch (`seeds sync --status` / `--dry-run` remains the
   pending-change check).
 
-## Workflow assets
+## Version control (plain git)
 
-The develop workflow lives in `.fabro/workflows/develop/` (graph, prompts,
-scripts, schemas) plus `.fabro/scripts/` and `.fabro/skills/` (vendored
-rust-style-guide, improve-codebase-architecture — the only skills a run's
-agent stages may load). All loop-asset evolution happens through the
-develop line itself (ADR-0012/0013 in denkhaus/fabro): report friction in
-the journal, never fix loop assets in-pass outside a seed that targets
-them. Run PRs integrate into `main` — there is no upstream mirror.
-
-`.fabro/`, `.seeds/`, `.mulch/`, `scripts/`, and `justfile` are fs_hide
-bound for file tools in runs; the shell reads and writes them normally
-(grep, sed, cat, python3 heredocs), and `seeds`, `ml`, `just` keep
-working.
-
-## Version control (plain git; GitButler experiment retired 2026-10-17)
-
-This is a plain-git checkout — the 2026-10-03..2026-10-17 GitButler
-experiment (virtual branches driven by `but`) ended on user directive,
-exercising its own documented revert condition (ADR-0001). `main` IS the
-product line, the merge target of run PRs, AND the branch local work
-happens on — there is no separate loop lane (the `iterate` branch was
-removed 2026-10-17 on user directive: iterate is the SKILL that defines
-the dev flow, not a branch). Other agents/runs still take their own
-branch, one per agent/line.
+This is a plain-git checkout. `main` IS the product line AND the branch
+local work happens on — there is no separate loop lane. Other agents
+take their own branch, one per agent/line.
 
 - Normal git applies: `git add` / `git commit` / `git switch` /
   `git fetch` / `git rebase`. Read-only inspection (`git log`,
   `git show`, `git diff`, `git fetch`) is always fine.
 - **Pushing the work:** local commits sit on `main` and go out with
-  `git push origin main` through the push gate below — fast-forward
-  only: `git fetch` + `git pull --ff-only` first (main keeps
-  required-linear-history, so a diverged main is never force-pushed).
-  Run PRs land on main the engine way (squash); this loop opens no PRs
-  of its own.
+  `git push origin main` — fast-forward only: `git fetch` +
+  `git pull --ff-only` first (main keeps required-linear-history, so a
+  diverged main is never force-pushed). This loop opens no PRs.
 - `git fetch` before reading tracker state when another machine may have
   moved `main` (the tracker view is branch-local), and compare
   `.iterate-state.json` against `origin/main`'s top commit before
   trusting the worktree. WAIT for any background cargo to finish before
   you pull/rebase/switch branches — it rewrites the tree under you.
-- The multi-agent setup runs on plain branches (one per agent/line). The
-  `but` CLI and the `gitbutler/*` branches are retired — nothing may
-  depend on them.
-
-## Push gate (two layers)
-
-Every push runs the gate as an explicit, unpiped COMMAND in the same
-cell as the push — the lefthook pre-push hook is operator opt-in (one
-`lefthook install` per checkout), so the command is the reliable layer:
-
-1. `nu .fabro/scripts/push-gate.nu` (exit 0 = open: no running
-   conductor/develop/revisor pass on https://mirtuell.net AND no open
-   run-PR on denkhaus/mulch; quota-parked runs do not refuse), then
-2. `git push origin <branch>` (for this loop: `main`, fast-forward only).
-
-Never pipe the gate (`gate | tail && git push` reads the pipe member's
-exit code, not the gate's). `lefthook.yml` additionally wires the same
-gate as a git pre-push hook (operator escape `git push --no-verify`
-stays documented); operators activate it once per checkout with
-`lefthook install`.
-
-INVARIANT: run sandboxes NEVER install hooks — a toolchain/bootstrap
-`lefthook install` or a `core.hooksPath` override would stall the whole
-develop line (every stage push would hit the gate seeing its own active
-run). Never add hook installation to any image or CI config.
-
-## Clone layout (runs)
-
-The petri engine mounts this repository at `/workspace` in run
-containers; the shared toolchain image's mise trust pins `/workspace`
-(plus the seeds repo's legacy `/repos/denkhaus/seeds` compat path —
-irrelevant here, mulch scripts must not rely on any `/repos/denkhaus/
-mulch` path existing).
 
 ## Rust style
 
-`.fabro/skills/rust-style-guide/SKILL.md` is the binding coding policy for
+`.agents/skills/rust-style-guide/SKILL.md` is the binding coding policy for
 every Rust diff — read it before writing or reviewing Rust. The workspace
 lints in `Cargo.toml` mirror it mechanically.
 
@@ -175,13 +113,9 @@ Local development runs in sprints via the local `iterate` skill
 working mode (git commits + mulch + seeds + quality gates) always on,
 code-review after every sprint, improve-codebase-architecture every 3rd
 sprint, self-reflection evolving the skill at sprint close/session end.
-Sprint counter: `.iterate-state.json`. This loop is INDEPENDENT of the fabro
-develop line (user directive 2026-10-03, branch shape amended
-2026-10-17): it runs DIRECTLY ON `main` — no loop-lane branch, no PRs of
-its own, no `--assignee fabro`; all commits via `git`, with `.seeds/` +
-`.mulch/` staged in the same commit (never `mulch sync`), pushed to
-`origin/main` through the push gate at every sprint close. Local-loop
-skills live under
-`.agents/skills/` (iterate + repo-local rust-style-guide copy); the loop
-never loads skills from `.fabro/skills/` — that tree belongs to the
-autonomous fabro line.
+Sprint counter: `.iterate-state.json`. The loop runs DIRECTLY ON `main`
+— no loop-lane branch, no PRs of its own; all commits via `git`, with
+`.seeds/` + `.mulch/` staged in the same commit (never `mulch sync`),
+pushed to `origin/main` at every sprint close. Local-loop skills live
+under `.agents/skills/` (iterate + the repo-local rust-style-guide
+copy, the loop's own binding original).

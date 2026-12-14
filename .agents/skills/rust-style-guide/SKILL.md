@@ -8,7 +8,7 @@ description: Apply this Rust style guide when writing, reviewing, refactoring, o
 Use this skill to apply the project's Rust style conventions while writing, reviewing, refactoring, or configuring Rust code.
 
 > **Location:** This skill's supporting files live in `.agents/skills/rust-style-guide/` at the repository root. Every linked path below (`guidelines.md`, `guidelines/*.md`, `workflows/*.md`) is relative to that directory. Read them with that prefix — e.g. `.agents/skills/rust-style-guide/guidelines.md`.
-> **Provenance:** local-loop copy of `.fabro/skills/rust-style-guide/` (the fabro line's vendored original), established 2026-10-03 — the local iterate loop must not read skills under `.fabro/`.
+> **Provenance:** the loop's own binding copy, established 2026-10-03; the externally vendored original was removed with the 2026-12-14 decoupling (ADR-0009) — this copy is authoritative.
 
 ## Supporting Files
 

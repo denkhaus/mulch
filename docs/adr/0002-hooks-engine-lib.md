@@ -25,10 +25,10 @@ and a direct `libc` dependency (killpg for the timeout kill).
   promises to hold (README: read+write drop-in compatibility). Laws
   live in the lib — the same reasoning as anchors (mulch-5a3d) and
   the decay core.
-- fabro embeds the lib as its native expertise engine and writes
-  records through it; a repo whose config declares `pre-record`
-  hooks must fire them for embedders too, or the embedded writer
-  silently bypasses the project's lifecycle contract.
+- Embedders write records through the lib; a repo whose config
+  declares `pre-record` hooks must fire them for embedders too, or
+  the embedded writer silently bypasses the project's lifecycle
+  contract.
 - One owner: the CLI commands map `HookResult` onto their surfaces
   (error envelopes, `Warning:` lines), exactly the commands-render /
   lib-decides split the README posture names.
@@ -37,7 +37,7 @@ and a direct `libc` dependency (killpg for the timeout kill).
 
 - The lib spawns processes. The engine never prints: hook stderr is
   returned per execution and forwarded by the caller, so embedders
-  (fabro) stay in control of diagnostics passthrough. Byte-order of
+  stay in control of diagnostics passthrough. Byte-order of
   forwarded stderr is preserved by forwarding right after each
   `run_hooks` call, before the command prints anything else.
 - `libc` joins the lib's direct dependencies — used only for
@@ -60,8 +60,8 @@ and a direct `libc` dependency (killpg for the timeout kill).
 ## Alternatives considered
 
 - CLI-side engine: keeps the lib process-free, but splits the
-  config law across layers and leaves fabro without hooks — rejected
-  (user decision 2026-10-25).
+  config law across layers and leaves embedders without hooks —
+  rejected (user decision 2026-10-25).
 - std-only child kill (no libc): smaller dep footprint, but a
   detached descendant survives the timeout and hangs the pipes — a
   real behavioral divergence on the timeout path — rejected (user

@@ -3,7 +3,7 @@
 # every older one moves to .iterate-state-archive.jsonl — ONE JSON RECORD per
 # line, oldest first, append-only. A sprint can carry SEVERAL notes, so the
 # state's unit is the sprint OBJECT {"sprint": …, "notes": ["…", …]}
-# (user directive 2026-10-26, structure ported from fabro: objects instead
+# (user directive 2026-10-26, sprint-object structure): objects instead
 # of bare strings, grouped per sprint — the record doubles as its own JSONL
 # row, and further fields get introduced per need without touching this
 # script). A line must answer `.sprint` AND `.notes` like every other
@@ -11,7 +11,7 @@
 # stays in the repo, one git-diffable line per sprint.
 #
 # Lineage: brightctl's scripts/rotate-sprint-notes.nu (retro 2026-10-17)
-# -> this repo's per-note rotation -> fabro's per-sprint record rotation
+# -> this repo's per-note rotation -> per-sprint record rotation
 # (2026-10-26) -> ported back here the same day (user directive).
 #
 # SESSION-OWNED (session-bookkeeping ownership rule): the iterate skill

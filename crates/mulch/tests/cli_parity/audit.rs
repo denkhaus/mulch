@@ -17,17 +17,22 @@ use super::support::*;
 const MIXED_CONFIG: &str = "version: '1'\ndomains:\n  dev: {}\n  ops: {}\n";
 
 fn mixed_dev() -> String {
+    // runtime-relative stamps (mulch-81ab): the tactical records sit
+    // 5.5 days inside the 14-day shelf, mx-e5 is 40.5 days past it —
+    // exactly one stale record, forever.
+    let fresh = days_ago_stamp(5);
+    let stale = days_ago_stamp(40);
     [
-        r#"{"type":"pattern","classification":"tactical","recorded_at":"2026-10-20T10:00:00.000Z","name":"p1","description":"d","id":"mx-a1"}"#,
-        r#"{"type":"convention","classification":"foundational","recorded_at":"2026-10-20T10:00:01.000Z","content":"always do X because Y","id":"mx-b2"}"#,
-        r#"{"type":"decision","classification":"tactical","recorded_at":"2026-10-20T10:00:02.000Z","title":"t","rationale":"r","id":"mx-c3","evidence":{"seeds":"mulch-1"}}"#,
-        r#"{"type":"failure","classification":"tactical","recorded_at":"2026-10-20T10:00:03.000Z","title":"f","resolution":"r","id":"mx-d4","evidence":{"gh":"42"}}"#,
-        r#"{"type":"pattern","classification":"tactical","recorded_at":"2026-09-01T10:00:00.000Z","name":"stale","description":"d","id":"mx-e5"}"#,
-        r#"{"type":"reference","classification":"foundational","recorded_at":"2026-10-20T10:00:04.000Z","name":"ref","id":"mx-f6","evidence":{"linear":"LIN-9"}}"#,
-        r#"{"type":"pattern","classification":"tactical","recorded_at":"2026-10-20T10:00:05.000Z","name":"rel","description":"d","id":"mx-g7","relates_to":["mx-a1"]}"#,
-        r#"{"type":"pattern","classification":"tactical","recorded_at":"2026-10-20T10:00:06.000Z","name":"commit","description":"d","id":"mx-h8","evidence":{"commit":"abc123"}}"#,
-        r#"{"type":"zzzcustom","classification":"foundational","recorded_at":"2026-10-20T10:00:07.000Z","name":"odd","id":"mx-i9"}"#,
-        r#"{"type":"pattern","classification":"foundational","recorded_at":"2026-10-20T10:00:08.000Z","name":"float1","description":"d","id":"mx-j10","evidence":{"seeds":"mulch-77"}}"#,
+        format!("{{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh}\",\"name\":\"p1\",\"description\":\"d\",\"id\":\"mx-a1\"}}"),
+        format!("{{\"type\":\"convention\",\"classification\":\"foundational\",\"recorded_at\":\"{fresh}\",\"content\":\"always do X because Y\",\"id\":\"mx-b2\"}}"),
+        format!("{{\"type\":\"decision\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh}\",\"title\":\"t\",\"rationale\":\"r\",\"id\":\"mx-c3\",\"evidence\":{{\"seeds\":\"mulch-1\"}}}}"),
+        format!("{{\"type\":\"failure\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh}\",\"title\":\"f\",\"resolution\":\"r\",\"id\":\"mx-d4\",\"evidence\":{{\"gh\":\"42\"}}}}"),
+        format!("{{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\"{stale}\",\"name\":\"stale\",\"description\":\"d\",\"id\":\"mx-e5\"}}"),
+        format!("{{\"type\":\"reference\",\"classification\":\"foundational\",\"recorded_at\":\"{fresh}\",\"name\":\"ref\",\"id\":\"mx-f6\",\"evidence\":{{\"linear\":\"LIN-9\"}}}}"),
+        format!("{{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh}\",\"name\":\"rel\",\"description\":\"d\",\"id\":\"mx-g7\",\"relates_to\":[\"mx-a1\"]}}"),
+        format!("{{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh}\",\"name\":\"commit\",\"description\":\"d\",\"id\":\"mx-h8\",\"evidence\":{{\"commit\":\"abc123\"}}}}"),
+        format!("{{\"type\":\"zzzcustom\",\"classification\":\"foundational\",\"recorded_at\":\"{fresh}\",\"name\":\"odd\",\"id\":\"mx-i9\"}}"),
+        format!("{{\"type\":\"pattern\",\"classification\":\"foundational\",\"recorded_at\":\"{fresh}\",\"name\":\"float1\",\"description\":\"d\",\"id\":\"mx-j10\",\"evidence\":{{\"seeds\":\"mulch-77\"}}}}"),
     ]
     .join("\n")
         + "\n"
@@ -36,10 +41,11 @@ fn mixed_dev() -> String {
 fn mixed_ops() -> String {
     // five fresh patterns with no high-value records: the
     // weak-domains law fires (>=5 records, high-value < 20%)
+    let fresh = days_ago_stamp(5);
     (0..5)
         .map(|i| {
             format!(
-                r#"{{"type":"pattern","classification":"foundational","recorded_at":"2026-10-20T11:00:0{i}.000Z","name":"ops{i}","description":"d","id":"mx-o{i}"}}"#
+                r#"{{"type":"pattern","classification":"foundational","recorded_at":"{fresh}","name":"ops{i}","description":"d","id":"mx-o{i}"}}"#
             )
         })
         .collect::<Vec<_>>()
@@ -173,11 +179,16 @@ fn audit_ci_exit_code_law() {
     assert!(with_suggest["suggestions"]["groups"].is_array());
 
     // a clean corpus: every record evidenced, no floaters, no stale
+    // (foundational never decays; the stamp is runtime-relative,
+    // mulch-81ab)
     let clean_config = "version: '1'\ndomains:\n  dev: {}\n";
-    let clean_line = r#"{"type":"decision","classification":"foundational","recorded_at":"2026-10-20T10:00:00.000Z","title":"t","rationale":"r","id":"mx-c1","evidence":{"seeds":"mulch-1"}}"#;
+    let clean_line = format!(
+        "{{\"type\":\"decision\",\"classification\":\"foundational\",\"recorded_at\":\"{}\",\"title\":\"t\",\"rationale\":\"r\",\"id\":\"mx-c1\",\"evidence\":{{\"seeds\":\"mulch-1\"}}}}",
+        days_ago_stamp(5)
+    );
     let clean_root = TempDir::new("audit-ci-clean");
     let clean = clean_root.0.join("proj");
-    write_seed_with_config(&clean, clean_config, &[("dev", clean_line)]);
+    write_seed_with_config(&clean, clean_config, &[("dev", clean_line.as_str())]);
     std::fs::create_dir_all(clean.join(".seeds")).expect("seeds dir");
     std::fs::write(clean.join(".seeds").join("issues.jsonl"), SEEDS_INDEX).expect("index");
     let our_clean = run_in(&clean, Path::new(mulch_bin()), &["audit", "--ci"]);

@@ -33,13 +33,17 @@ classification_defaults:\n  shelf_life:\n    tactical: 14\n    observational: 30
 fn custom_store(tag: &str) -> TempDir {
     let ours = TempDir::new(tag);
     write_seed_with_config(&ours.0, CUSTOM_CONFIG, &[]);
+    let fresh = days_ago_stamp(1);
+    let fresh_one = days_ago_stamp(0);
     std::fs::write(
         ours.0.join("b.json"),
-        "[\n \
-         {\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-15T18:40:00.000Z\",\"name\":\"b1\",\"code\":\"x\"},\n \
-         {\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-15T18:40:01.000Z\",\"name\":\"b1\",\"code\":\"y\"},\n \
-         {\"type\":\"rant\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-15T18:40:02.000Z\",\"body\":\"bb\"}\n\
-         ]\n",
+        format!(
+            "[\n \
+             {{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh}\",\"name\":\"b1\",\"code\":\"x\"}},\n \
+             {{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh_one}\",\"name\":\"b1\",\"code\":\"y\"}},\n \
+             {{\"type\":\"rant\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh_one}\",\"body\":\"bb\"}}\n\
+             ]\n"
+        ),
     )
     .expect("batch file");
     ours
@@ -106,11 +110,13 @@ fn custom_invalid_config_error_pins_the_prefix() {
 #[test]
 fn custom_doctor_fix_drops_invalid_custom_records() {
     let ours = custom_store("ct-fix");
+    let fresh = days_ago_stamp(1);
+    let fresh_one = days_ago_stamp(0);
     std::fs::write(
         ours.0.join(".mulch/expertise/dev.jsonl"),
-        "{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-15T18:40:00.000Z\",\"name\":\"ok\",\"code\":\"c\",\"id\":\"mx-333333\"}\n\
-         {\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-15T18:40:01.000Z\",\"code\":\"no-name\"}\n\
-         {\"type\":\"rant\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-15T18:40:02.000Z\",\"body\":\"b\"}\n",
+        format!("{{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh}\",\"name\":\"ok\",\"code\":\"c\",\"id\":\"mx-333333\"}}\n\
+         {{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh_one}\",\"code\":\"no-name\"}}\n\
+         {{\"type\":\"rant\",\"classification\":\"tactical\",\"recorded_at\":\"{fresh_one}\",\"body\":\"b\"}}\n"),
     )
     .expect("domain file");
     let run = run_in(&ours.0, Path::new(mulch_bin()), &["doctor", "--fix"]);
@@ -140,8 +146,12 @@ fn custom_move_and_delete_summaries_render_the_compiled_template() {
         &CUSTOM_CONFIG.replacen("  dev: {}\n", "  dev: {}\n  tgt: {}\n", 1),
         &[],
     );
-    let fixture = "{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-15T10:00:00.000Z\",\"name\":\"s1\",\"code\":\"print(1)\",\"id\":\"mx-aaaa01\"}\n{\
-        \"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-15T10:00:00.000Z\",\"name\":\"s2\",\"code\":\"x\",\"id\":\"mx-aaaa02\"}\n";
+    let fixture = format!(
+        "{{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"{}\",\"name\":\"s1\",\"code\":\"print(1)\",\"id\":\"mx-aaaa01\"}}\n{{\
+        \"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"{}\",\"name\":\"s2\",\"code\":\"x\",\"id\":\"mx-aaaa02\"}}\n",
+        days_ago_stamp(1),
+        days_ago_stamp(1)
+    );
     std::fs::write(ours.0.join(".mulch/expertise/dev.jsonl"), fixture).expect("dev fixture");
     std::fs::write(ours.0.join(".mulch/expertise/tgt.jsonl"), "").expect("tgt fixture");
 
@@ -327,8 +337,11 @@ fn custom_edit_flag_path_writes_and_rejects() {
     // unregistered type + --allow-unknown-types: NO payload field is
     // written — the write gate rejects the update, store intact
     let ours = flag_store("ct-edit-unknown");
-    let unknown = "{\"type\":\"wtf\",\"name\":\"u\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-16T00:00:00.000Z\",\"id\":\"mx-000001\"}\n";
-    std::fs::write(ours.0.join(".mulch/expertise/dev.jsonl"), unknown).expect("store");
+    let unknown = format!(
+        "{{\"type\":\"wtf\",\"name\":\"u\",\"classification\":\"tactical\",\"recorded_at\":\"{}\",\"id\":\"mx-000001\"}}\n",
+        days_ago_stamp(1)
+    );
+    std::fs::write(ours.0.join(".mulch/expertise/dev.jsonl"), &unknown).expect("store");
     let edit = [
         "--allow-unknown-types",
         "edit",
@@ -358,7 +371,10 @@ classification_defaults:\n  shelf_life:\n    tactical: 14\n    observational: 30
 /// unit-pinned in the lib's custom_types tests).
 #[test]
 fn custom_alias_falsy_canonical_wins_end_to_end() {
-    let store = "{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-10T10:00:00Z\",\"code\":0,\"legacycode\":\"L1\"}\n";
+    let store = format!(
+        "{{\"type\":\"snippet\",\"classification\":\"tactical\",\"recorded_at\":\"{}\",\"code\":0,\"legacycode\":\"L1\"}}\n",
+        days_ago_stamp(1)
+    );
     let ours = TempDir::new("ct-alias-falsy");
     write_seed_with_config(&ours.0, ALIAS_CONFIG, &[]);
     std::fs::write(ours.0.join(".mulch/expertise/dev.jsonl"), store).expect("alias store");

@@ -3,9 +3,9 @@
 - Status: Accepted
 - Date: 2026-10-25
 - Deciders: user + local iterate loop (sprint 51, seed mulch-b0f7)
-- Context: mulch-the-format's product direction (ADR-0023 pt 6 in
-  denkhaus/fabro) names domain fragmentation as a standing defect:
-  records scatter across `dev-loop`/`devloop`/`loop`-class names
+- Context: the format's product posture names domain fragmentation
+  as a standing defect: records scatter across
+  `dev-loop`/`devloop`/`loop`-class names
   because every tool invents its own domain spelling. The reference
   `ml` 0.10.7 has NO alias mechanism — and (probed) it IGNORES an
   unknown `domain_aliases` config block, so a port-side block is
