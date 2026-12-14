@@ -329,10 +329,9 @@ fn ready_since_errors_pin_the_wording() {
     assert!(our.stderr.contains("not found"), "{}", our.stderr);
 }
 
-/// The unknown-domain surface: ready's own single-line plain wording
-/// (no `in config`, no `domains`, no hint), the one-line json shape,
-/// and the empty config's trailing `Available: ` with nothing after
-/// it.
+/// The unknown-domain surface: the ONE shape (mulch-fb63) — plain
+/// with the hint, json the bare sentence, an empty config backfills
+/// `(none)`.
 #[test]
 fn ready_unknown_domain_pins_its_wording() {
     let ours = ready_store("ready-unkdom");
@@ -343,7 +342,7 @@ fn ready_unknown_domain_pins_its_wording() {
     assert_eq!(our.stdout, "");
     assert_eq!(
         our.stderr,
-        "Error: domain \"nosuch\" not found. Available: zeta, mid, alpha\n"
+        "Error: Domain \"nosuch\" not found in config. Available domains: zeta, mid, alpha\nHint: Run `mulch add nosuch` to create this domain, or check .mulch/mulch.config.yaml\n"
     );
     let our = run_in(&ours.0, Path::new(mulch_bin()), &[
         "--json", "ready", "--domain", "nosuch",
@@ -362,7 +361,7 @@ fn ready_unknown_domain_pins_its_wording() {
     assert_eq!(our.code, 1);
     assert_eq!(
         our.stderr,
-        "Error: domain \"-x\" not found. Available: zeta, mid, alpha\n"
+        "Error: Domain \"-x\" not found in config. Available domains: zeta, mid, alpha\nHint: Run `mulch add -x` to create this domain, or check .mulch/mulch.config.yaml\n"
     );
 
     // A config with NO domains: the list is empty, the trailing space
@@ -371,7 +370,10 @@ fn ready_unknown_domain_pins_its_wording() {
     let ours = seeded_store("ready-nodomains", Some(&config), &[], &[]);
     let our = run_in(&ours.0, Path::new(mulch_bin()), &["ready", "--domain", "x"]);
     assert_eq!(our.code, 1);
-    assert_eq!(our.stderr, "Error: domain \"x\" not found. Available: \n");
+    assert_eq!(
+        our.stderr,
+        "Error: Domain \"x\" not found in config. Available domains: (none)\nHint: Run `mulch add x` to create this domain, or check .mulch/mulch.config.yaml\n"
+    );
     let our = run_in(&ours.0, Path::new(mulch_bin()), &[
         "--json", "ready", "--domain", "x",
     ]);
@@ -379,7 +381,7 @@ fn ready_unknown_domain_pins_its_wording() {
         our.stderr,
         error_envelope(
             "ready",
-            "Domain \"x\" not found in config. Available domains: "
+            "Domain \"x\" not found in config. Available domains: (none)"
         )
     );
 }

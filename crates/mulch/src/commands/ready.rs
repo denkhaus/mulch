@@ -14,7 +14,7 @@ use mulch::{date_ms, now_ms, time_ago};
 use serde_json::{Map, Value};
 
 use crate::cli::GlobalOpts;
-use crate::commands::failure::{DomainFailure, flag_value_failure, render_core_error};
+use crate::commands::failure::{flag_value_failure, render_core_error};
 use crate::commands::store::open_store;
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
@@ -47,13 +47,7 @@ pub(crate) fn run(
     let domain = mulch::truthy_str(domain);
     let since = mulch::truthy_str(since);
 
-    let to_check = crate::commands::store::resolve_domain_set(
-        "ready",
-        &store,
-        domain,
-        opts.json,
-        DomainFailure::ReadyOneLine,
-    )?;
+    let to_check = crate::commands::store::resolve_domain_set("ready", &store, domain, opts.json)?;
 
     let since_ms = match since {
         Some(raw) => Some(

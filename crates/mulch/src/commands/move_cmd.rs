@@ -49,20 +49,8 @@ pub(super) fn run(
     }
     // Aliases resolve onto canonical domains (ADR-0006): everything
     // downstream — files, checks, output — addresses the canonical.
-    let source = crate::commands::store::ensure_domain(
-        "move",
-        &store,
-        source,
-        opts.json,
-        crate::commands::failure::DomainFailure::Move,
-    )?;
-    let target = crate::commands::store::ensure_domain(
-        "move",
-        &store,
-        target,
-        opts.json,
-        crate::commands::failure::DomainFailure::Move,
-    )?;
+    let source = crate::commands::store::ensure_domain("move", &store, source, opts.json)?;
+    let target = crate::commands::store::ensure_domain("move", &store, target, opts.json)?;
     // Two aliases of ONE domain (or alias + domain) are the same
     // target after resolution — guard before any write.
     if source == target {

@@ -301,7 +301,10 @@ fn config_set_writes_through_the_atomic_law() {
     std::fs::hard_link(&config_path, &witness).expect("hard link");
 
     let our = run_in(&ours.0, Path::new(mulch_bin()), &[
-        "config", "set", "governance.max_entries", "42",
+        "config",
+        "set",
+        "governance.max_entries",
+        "42",
     ]);
     assert_eq!(our.code, 0, "{}", our.stderr);
     // the rewritten config carries the new value...
@@ -309,7 +312,10 @@ fn config_set_writes_through_the_atomic_law() {
     assert!(config.contains("max_entries: 42"), "value landed: {config}");
     // ...and the sibling link still sees the OLD inode's bytes.
     let witness_bytes = std::fs::read_to_string(&witness).expect("witness");
-    assert!(!witness_bytes.contains("max_entries: 42"), "the inode swapped");
+    assert!(
+        !witness_bytes.contains("max_entries: 42"),
+        "the inode swapped"
+    );
     // the scratch is consumed — nothing lingers beside the config
     let store_dir = std::fs::read_dir(ours.0.join(".mulch")).expect("store dir");
     assert!(

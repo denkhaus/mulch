@@ -462,7 +462,7 @@ fn delete_mode_and_unknown_domain_errors_pin_our_bytes() {
         ),
         (
             &["delete", "nope", "mx-1bb21d"],
-            "Error: domain \"nope\" not found in config.\nAvailable domains: alpha, beta\n"
+            "Error: Domain \"nope\" not found in config. Available domains: alpha, beta\nHint: Run `mulch add nope` to create this domain, or check .mulch/mulch.config.yaml\n"
                 .to_string(),
         ),
         (
@@ -487,11 +487,11 @@ fn delete_mode_and_unknown_domain_errors_pin_our_bytes() {
         assert_eq!(read_store_file(&ours.0, "expertise/alpha.jsonl"), seed);
     }
 
-    // `delete-domain` plain carries the add-hint, json the domain list.
+    // delete-domain renders the ONE unknown-domain shape (mulch-fb63):
     let domain_cases: [(&[&str], String); 2] = [
         (
             &["delete-domain", "nope", "--yes"],
-            "Error: domain \"nope\" not found in config.\nHint: Run `mulch add nope` to create it, or check `mulch status` for existing domains.\n"
+            "Error: Domain \"nope\" not found in config. Available domains: alpha, beta\nHint: Run `mulch add nope` to create this domain, or check .mulch/mulch.config.yaml\n"
                 .to_string(),
         ),
         (
@@ -521,7 +521,7 @@ fn delete_mode_and_unknown_domain_errors_pin_our_bytes() {
     assert_eq!(run.code, 1);
     assert_eq!(
         run.stderr,
-        "Error: domain \"nope\" not found in config.\nAvailable domains: (none)\n"
+        "Error: Domain \"nope\" not found in config. Available domains: (none)\nHint: Run `mulch add nope` to create this domain, or check .mulch/mulch.config.yaml\n"
     );
 
     let ours = seeded_store(
@@ -714,7 +714,7 @@ fn delete_unknown_domain_precedes_mode_validation() {
         "delete",
         "Domain \"x\" not found in config. Available domains: d",
     );
-    let plain = "Error: domain \"x\" not found in config.\nAvailable domains: d\n";
+    let plain = "Error: Domain \"x\" not found in config. Available domains: d\nHint: Run `mulch add x` to create this domain, or check .mulch/mulch.config.yaml\n";
     for (args, expected) in [
         (vec!["delete", "x"], plain),
         (vec!["delete", "x", "--json"], json_envelope.as_str()),

@@ -83,7 +83,7 @@ fn move_success_and_error_surfaces_pin_their_bytes() {
         (
             &["move", "alpha", "mx-1bb21d", "zeta"],
             alpha.as_str(),
-            "Error: Domain \"zeta\" not found in config. Available domains: alpha, beta\n",
+            "Error: Domain \"zeta\" not found in config. Available domains: alpha, beta\nHint: Run `mulch add zeta` to create this domain, or check .mulch/mulch.config.yaml\n",
         ),
         (
             &["move", "alpha", "mx-f16294", "beta"],
@@ -192,7 +192,7 @@ fn move_same_domain_check_precedes_domain_lookup() {
     assert_eq!(our.code, 1);
     assert_eq!(
         our.stderr,
-        "Error: Domain \"zeta\" not found in config. Available domains: alpha, beta\n",
+        "Error: Domain \"zeta\" not found in config. Available domains: alpha, beta\nHint: Run `mulch add zeta` to create this domain, or check .mulch/mulch.config.yaml\n",
     );
 }
 

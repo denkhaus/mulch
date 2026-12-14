@@ -120,22 +120,10 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
     // (mulch-8452).
     let available = store.domains();
     for domain in &requested {
-        ensure_canonical(
-            "prime",
-            &store,
-            domain,
-            json_mode,
-            crate::commands::failure::DomainFailure::Prime { excluded: false },
-        )?;
+        ensure_canonical("prime", &store, domain, json_mode)?;
     }
     for domain in &excluded {
-        ensure_canonical(
-            "prime",
-            &store,
-            domain,
-            json_mode,
-            crate::commands::failure::DomainFailure::Prime { excluded: true },
-        )?;
+        ensure_canonical("prime", &store, domain, json_mode)?;
     }
     let union = mulch::DomainSpec::Union {
         domains: requested,
@@ -143,17 +131,13 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
     };
     let target_domains = mulch::domain_set(&available, &union).map_err(|unknown| {
         // Unreachable: every member was validated above. Rendering
-        // the table's own shape keeps a future desync honest instead
-        // of swallowing it (mulch-8452).
-        let excluded_hit = excluded.contains(&unknown.domain);
+        // the table's own failure keeps a future desync honest
+        // instead of swallowing it (mulch-8452).
         crate::commands::failure::unknown_domain_failure(
             "prime",
             &unknown.domain,
             &unknown.available,
             json_mode,
-            crate::commands::failure::DomainFailure::Prime {
-                excluded: excluded_hit,
-            },
         )
     })?;
 

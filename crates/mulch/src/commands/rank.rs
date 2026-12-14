@@ -8,7 +8,7 @@
 use serde_json::{Map, Value};
 
 use crate::cli::GlobalOpts;
-use crate::commands::failure::{DomainFailure, flag_value_failure};
+use crate::commands::failure::flag_value_failure;
 use crate::commands::store::open_store;
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
@@ -38,13 +38,8 @@ pub(crate) fn run(
 
     let store = open_store("rank", true)?;
     // One addressing table (mulch-8452): resolve, check, render.
-    let domains_to_rank = crate::commands::store::resolve_domain_set(
-        "rank",
-        &store,
-        domain,
-        opts.json,
-        DomainFailure::RankHint,
-    )?;
+    let domains_to_rank =
+        crate::commands::store::resolve_domain_set("rank", &store, domain, opts.json)?;
 
     let mut ranked: Vec<RankedRecord> = Vec::new();
     for domain in domains_to_rank {

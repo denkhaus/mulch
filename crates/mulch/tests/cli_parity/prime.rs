@@ -411,7 +411,7 @@ fn prime_domain_scoping() {
     assert_eq!(excluded.code, 1);
     assert_eq!(
         excluded.stderr,
-        "Error: Excluded domain \"nope\" not found in config. Available domains: dev, \
+        "Error: Domain \"nope\" not found in config. Available domains: dev, \
          tooling\nHint: Run `mulch add nope` to create this domain, or check \
          .mulch/mulch.config.yaml\n"
     );
@@ -437,7 +437,7 @@ fn prime_domain_scoping() {
         json.stderr,
         error_envelope(
             "prime",
-            "Excluded domain \"nope\" not found in config. Available domains: dev, tooling"
+            "Domain \"nope\" not found in config. Available domains: dev, tooling"
         )
     );
 }

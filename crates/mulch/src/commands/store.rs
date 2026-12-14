@@ -12,7 +12,7 @@ use std::path::Path;
 
 use mulch::StoreLocation;
 
-use super::failure::{DomainFailure, render_core_error, resolve_failure, unknown_domain_failure};
+use super::failure::{render_core_error, resolve_failure, unknown_domain_failure};
 use crate::output::Failure;
 
 /// The handled-error message for a missing store (status et al.).
@@ -145,7 +145,6 @@ pub(crate) fn ensure_domain<'a>(
     store: &'a mulch::StoreFiles,
     domain: &'a str,
     json: bool,
-    shape: DomainFailure,
 ) -> Result<&'a str, Failure> {
     // Aliases resolve FIRST (ADR-0006): the caller receives — and
     // addresses files by — the canonical domain. The return borrows
@@ -153,7 +152,7 @@ pub(crate) fn ensure_domain<'a>(
     // map or be the argument itself (a non-alias) — hence the
     // twice-bound lifetime.
     let canonical = store.resolve_domain(domain);
-    ensure_canonical(command, store, canonical, json, shape)
+    ensure_canonical(command, store, canonical, json)
 }
 
 /// The addressing table's check-only arm: prime resolves its names at
@@ -170,15 +169,12 @@ pub(crate) fn ensure_canonical<'a>(
     store: &mulch::StoreFiles,
     canonical: &'a str,
     json: bool,
-    shape: DomainFailure,
 ) -> Result<&'a str, Failure> {
     let domains = store.domains();
     if domains.iter().any(|domain| domain == canonical) {
         return Ok(canonical);
     }
-    Err(unknown_domain_failure(
-        command, canonical, &domains, json, shape,
-    ))
+    Err(unknown_domain_failure(command, canonical, &domains, json))
 }
 
 /// The addressing table's set arm: `None` is every configured domain
@@ -196,11 +192,10 @@ pub(crate) fn resolve_domain_set(
     store: &mulch::StoreFiles,
     wanted: Option<&str>,
     json: bool,
-    shape: DomainFailure,
 ) -> Result<Vec<String>, Failure> {
     match wanted {
         Some(wanted) => Ok(vec![
-            ensure_domain(command, store, wanted, json, shape)?.to_string(),
+            ensure_domain(command, store, wanted, json)?.to_string(),
         ]),
         None => Ok(store.domains()),
     }
@@ -327,9 +322,9 @@ pub(crate) fn read_and_resolve(
 /// The single-id prologue every per-record command opens with: open
 /// the store, check the domain, strict-read the file, resolve the id
 /// (mulch-0fd8 — one seam beside [`open_store`],
-/// [`unknown_domain_failure`] and [`resolve_failure`]). `shape` and
-/// `config_message` select the unknown-domain and no-store wordings;
-/// the future per-record commands (query family) start here.
+/// [`unknown_domain_failure`] and [`resolve_failure`]). `config_message` select
+/// the unknown-domain and no-store wordings; the future per-record commands
+/// (query family) start here.
 ///
 /// The CANONICAL domain comes back with the read (mulch-8452): the
 /// addressing table already resolved it, so a caller that writes must
@@ -342,7 +337,6 @@ pub(crate) fn locate_record(
     command: &'static str,
     domain: &str,
     id: &str,
-    shape: DomainFailure,
     config_message: bool,
     exclusive: bool,
 ) -> Result<(mulch::StoreFiles, String, Vec<mulch::LineRecord>, usize), Failure> {
@@ -354,7 +348,7 @@ pub(crate) fn locate_record(
     } else {
         open_store(command, config_message)?
     };
-    let domain = ensure_domain(command, &store, domain, opts.json, shape)?.to_string();
+    let domain = ensure_domain(command, &store, domain, opts.json)?.to_string();
     let (records, position) =
         read_and_resolve(command, &store, &domain, id, opts.allow_unknown_types)?;
     Ok((store, domain, records, position))
@@ -422,8 +416,7 @@ mod tests {
     #[test]
     fn resolve_domain_set_none_is_all_in_config_order() {
         let (root, store) = alias_store("set-all");
-        let all = resolve_domain_set("query", &store, None, false, DomainFailure::QueryHint)
-            .expect("all domains");
+        let all = resolve_domain_set("query", &store, None, false).expect("all domains");
         assert_eq!(all, vec!["dev".to_string(), "rust".to_string()]);
         std::fs::remove_dir_all(&root).ok();
     }
@@ -433,27 +426,11 @@ mod tests {
     #[test]
     fn resolve_domain_set_resolves_aliases_to_the_canonical_singleton() {
         let (root, store) = alias_store("set-alias");
-        let chained = resolve_domain_set(
-            "query",
-            &store,
-            Some("devloop"),
-            false,
-            DomainFailure::QueryHint,
-        )
-        .expect("alias");
+        let chained = resolve_domain_set("query", &store, Some("devloop"), false).expect("alias");
         assert_eq!(chained, vec!["dev".to_string()]);
-        let direct =
-            resolve_domain_set("query", &store, Some("rs"), false, DomainFailure::QueryHint)
-                .expect("direct alias");
+        let direct = resolve_domain_set("query", &store, Some("rs"), false).expect("direct alias");
         assert_eq!(direct, vec!["rust".to_string()]);
-        let domain = resolve_domain_set(
-            "query",
-            &store,
-            Some("rust"),
-            false,
-            DomainFailure::QueryHint,
-        )
-        .expect("domain");
+        let domain = resolve_domain_set("query", &store, Some("rust"), false).expect("domain");
         assert_eq!(domain, vec!["rust".to_string()]);
         std::fs::remove_dir_all(&root).ok();
     }
@@ -466,13 +443,7 @@ mod tests {
     #[test]
     fn resolve_domain_set_miss_names_the_typed_domain_and_lists_available() {
         let (root, store) = alias_store("set-miss");
-        let Err(failure) = resolve_domain_set(
-            "query",
-            &store,
-            Some("nope"),
-            false,
-            DomainFailure::QueryHint,
-        ) else {
+        let Err(failure) = resolve_domain_set("query", &store, Some("nope"), false) else {
             panic!("expected a miss");
         };
         assert!(
@@ -495,13 +466,10 @@ mod tests {
     #[test]
     fn single_and_set_arms_fail_identically() {
         let (root, store) = alias_store("set-identical");
-        let Err(single) = ensure_domain("rank", &store, "nope", false, DomainFailure::RankHint)
-        else {
+        let Err(single) = ensure_domain("rank", &store, "nope", false) else {
             panic!("expected a miss");
         };
-        let Err(set) =
-            resolve_domain_set("rank", &store, Some("nope"), false, DomainFailure::RankHint)
-        else {
+        let Err(set) = resolve_domain_set("rank", &store, Some("nope"), false) else {
             panic!("expected a miss");
         };
         assert_eq!(single.message, set.message);
@@ -516,55 +484,48 @@ mod tests {
     fn ensure_canonical_checks_membership_without_resolving() {
         let (root, store) = alias_store("set-canonical");
         assert_eq!(
-            ensure_canonical("prime", &store, "dev", false, DomainFailure::Prime {
-                excluded: false,
-            })
-            .expect("canonical"),
+            ensure_canonical("prime", &store, "dev", false).expect("canonical"),
             "dev"
         );
         assert!(
-            ensure_canonical("prime", &store, "develop", false, DomainFailure::Prime {
-                excluded: false,
-            })
-            .is_err(),
+            ensure_canonical("prime", &store, "develop", false).is_err(),
             "an alias name is not a configured domain"
         );
         std::fs::remove_dir_all(&root).ok();
     }
 
-    /// compact's one-line arm (mulch-8452): capital `D`, NO available
-    /// list, no hint; the json envelope carries the bare sentence
-    /// (the handled law strips the `Error: ` prefix).
+    /// compact joins the ONE domain shape (mulch-fb63): the
+    /// list-less one-liner is gone — the miss carries the available
+    /// list and the hint like every other command, and the json
+    /// envelope is the handled derivation (the prefix-stripped
+    /// message).
     #[test]
-    fn compact_arm_carries_its_own_one_line_shape() {
+    fn compact_joins_the_one_domain_shape() {
         let (root, store) = store_with("compact-arm", "version: '1'\ndomains:\n  dev: {}\n", true);
-        let Err(plain) = resolve_domain_set(
-            "compact",
-            &store,
-            Some("nope"),
-            false,
-            DomainFailure::Compact,
-        ) else {
+        let Err(plain) = resolve_domain_set("compact", &store, Some("nope"), false) else {
             panic!("expected a miss");
         };
-        assert_eq!(plain.message, "Error: Domain \"nope\" not found in config.");
+        assert_eq!(
+            plain.message,
+            "Error: Domain \"nope\" not found in config. Available domains: dev\n\
+             Hint: Run `mulch add nope` to create this domain, or check .mulch/mulch.config.yaml"
+        );
         assert_eq!(
             plain.envelope["error"],
-            serde_json::json!("Domain \"nope\" not found in config.")
+            serde_json::json!(
+                "Domain \"nope\" not found in config. Available domains: dev\nHint: Run `mulch add nope` to create this domain, or check .mulch/mulch.config.yaml"
+            )
         );
-        let Err(json) = resolve_domain_set(
-            "compact",
-            &store,
-            Some("nope"),
-            true,
-            DomainFailure::Compact,
-        ) else {
+        let Err(json) = resolve_domain_set("compact", &store, Some("nope"), true) else {
             panic!("expected a miss");
         };
-        assert_eq!(json.message, "Domain \"nope\" not found in config.");
+        assert_eq!(
+            json.message,
+            "Domain \"nope\" not found in config. Available domains: dev"
+        );
         assert_eq!(
             json.envelope["error"],
-            serde_json::json!("Domain \"nope\" not found in config.")
+            serde_json::json!("Domain \"nope\" not found in config. Available domains: dev")
         );
         std::fs::remove_dir_all(&root).ok();
     }

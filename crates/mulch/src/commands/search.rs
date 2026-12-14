@@ -27,7 +27,6 @@ use mulch::{RecordFilter, apply_confirmation_boost};
 use serde_json::{Map, Value};
 
 use crate::cli::{GlobalOpts, SearchArgs};
-use crate::commands::failure::DomainFailure;
 use crate::commands::store::open_store;
 use crate::commands::truthy_owned;
 use crate::output::{Failure, print_json, print_line, success_envelope};
@@ -56,13 +55,8 @@ pub(super) fn run(opts: &GlobalOpts, args: &SearchArgs) -> Result<(), Failure> {
     let store = open_store("search", true)?;
     let boost_factor = effective_boost(&store, args.no_boost)?;
     // One addressing table (mulch-8452): resolve, check, render.
-    let domains = crate::commands::store::resolve_domain_set(
-        "search",
-        &store,
-        domain_flag,
-        opts.json,
-        DomainFailure::SearchHint,
-    )?;
+    let domains =
+        crate::commands::store::resolve_domain_set("search", &store, domain_flag, opts.json)?;
 
     let format =
         crate::commands::render::Format::parse(opts.format.as_deref().unwrap_or("markdown"));

@@ -3,7 +3,6 @@
 use serde_json::{Map, Value};
 
 use crate::cli::{EditArgs, GlobalOpts};
-use crate::commands::failure::DomainFailure;
 use crate::commands::input::PayloadFlags;
 use crate::commands::store::locate_record;
 use crate::output::{Failure, print_json, print_line, success_envelope};
@@ -16,15 +15,8 @@ pub(super) fn run(opts: &GlobalOpts, args: &EditArgs) -> Result<(), Failure> {
     // (reference `readExpertiseFile`), resolve the id. The canonical
     // domain comes back with the read — every write below addresses
     // it (an alias never creates a file, ADR-0006/mulch-8452).
-    let (store, domain, mut records, position) = locate_record(
-        opts,
-        "edit",
-        &args.domain,
-        &args.id,
-        DomainFailure::Standard,
-        false,
-        true,
-    )?;
+    let (store, domain, mut records, position) =
+        locate_record(opts, "edit", &args.domain, &args.id, false, true)?;
     // Output surfaces carry the resolved record's own id (reference
     // `record.id`; its `?? id` fallback is dead — resolution matches
     // only identified records).

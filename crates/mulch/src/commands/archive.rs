@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 use mulch::{LineRecord, resolve_record_id};
 
 use crate::cli::GlobalOpts;
-use crate::commands::failure::{DomainFailure, now_iso, resolve_failure};
+use crate::commands::failure::{now_iso, resolve_failure};
 use crate::commands::store::{open_store, open_store_mut, read_and_resolve, read_domain_records};
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
@@ -35,13 +35,7 @@ pub(super) fn run(
         open_store_mut("archive", true)?
     };
 
-    let domain = crate::commands::store::ensure_domain(
-        "archive",
-        &store,
-        domain,
-        opts.json,
-        DomainFailure::Standard,
-    )?;
+    let domain = crate::commands::store::ensure_domain("archive", &store, domain, opts.json)?;
 
     // --reason is trimmed; whitespace-only is empty (plain and json
     // differ only in the shared Error:-prefix law).

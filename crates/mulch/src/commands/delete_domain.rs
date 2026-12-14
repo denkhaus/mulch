@@ -111,13 +111,7 @@ fn print_prompt(text: &str) {
 /// The unknown-domain failure: plain mode carries the add-hint, json
 /// mode the available-domains list (reference divergence).
 fn not_in_config(opts: &GlobalOpts, domain: &str, available: &[String]) -> Failure {
-    crate::commands::failure::unknown_domain_failure(
-        "delete-domain",
-        domain,
-        available,
-        opts.json,
-        crate::commands::failure::DomainFailure::WithHint,
-    )
+    crate::commands::failure::unknown_domain_failure("delete-domain", domain, available, opts.json)
 }
 
 /// A `serde_json::Map` from a `json!` macro result.

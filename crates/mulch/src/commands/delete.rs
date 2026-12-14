@@ -105,13 +105,7 @@ pub(super) fn run(
         crate::commands::store::open_store_mut("delete", true)?
     };
 
-    let domain = crate::commands::store::ensure_domain(
-        "delete",
-        &store,
-        domain,
-        opts.json,
-        crate::commands::failure::DomainFailure::Standard,
-    )?;
+    let domain = crate::commands::store::ensure_domain("delete", &store, domain, opts.json)?;
 
     let mode = Mode::from_args(opts.json, id, records, all_except)?;
 

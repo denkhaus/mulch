@@ -5,7 +5,7 @@ use mulch::{js_length, truthy, value_text};
 use serde_json::{Map, Value};
 
 use crate::cli::{GlobalOpts, OutcomeFlags};
-use crate::commands::failure::{DomainFailure, now_iso};
+use crate::commands::failure::now_iso;
 use crate::commands::store::locate_record;
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
@@ -22,15 +22,8 @@ pub(super) fn run(
 ) -> Result<(), Failure> {
     // The canonical domain comes back with the read: the append writes
     // it, so an alias never creates a file (ADR-0006/mulch-8452).
-    let (store, domain, records, position) = locate_record(
-        opts,
-        "outcome",
-        domain,
-        id,
-        DomainFailure::Standard,
-        false,
-        true,
-    )?;
+    let (store, domain, records, position) =
+        locate_record(opts, "outcome", domain, id, false, true)?;
 
     match flags.status.as_deref() {
         Some(status) => append(opts, &store, records, position, &domain, id, status, flags),
