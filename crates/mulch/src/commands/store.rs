@@ -654,8 +654,8 @@ mod tests {
                 failure.message
             );
             assert!(
-                failure.message.contains("JSON Parse error"),
-                "the chain wording: {}",
+                failure.message.contains("expected ident"),
+                "the chain wording (serde owns it): {}",
                 failure.message
             );
         });

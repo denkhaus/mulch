@@ -1,6 +1,6 @@
-//! The `record` stdin/batch family: JSON input parsing (including
-//! the reference's JavaScriptCore parse-error bytes, mulch-943b, and
-//! the Node io-error bytes for unreadable batch paths, mulch-72d1),
+//! The `record` stdin/batch family: JSON input parsing (serde owns
+//! the malformed-input wording, ADR-0008; the Node io-error bytes for
+//! unreadable batch paths, mulch-72d1),
 //! the mixed-batch partial-write contract, and the batch summary
 //! surfaces (mulch-8c9c, mulch-ca49).
 
@@ -8,7 +8,6 @@ use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::Path;
 
-use mulch::json_error::jsc_parse_error;
 use mulch::{record_id, schema};
 use serde_json::{Map, Value, json};
 
@@ -84,25 +83,15 @@ pub(super) fn stdin_batch(
             .map_err(|source| Failure::handled("record", format!("reading stdin: {source}")))?;
         String::from_utf8_lossy(&buffer).into_owned()
     };
-    // The reference parses with JavaScriptCore's JSON.parse (Bun
-    // runtime): failures say `Failed to parse JSON from stdin: JSON
-    // Parse error: …` on stderr in BOTH channels, exit 1, after the
-    // silent domain auto-create (mulch-943b).
-    let parsed: Value = match serde_json::from_str(&raw) {
-        Ok(value) => value,
-        Err(source) => {
-            return Err(match jsc_parse_error(&raw) {
-                Some(detail) => Failure::error_line(
-                    "record",
-                    format!("Failed to parse JSON from stdin: JSON Parse error: {detail}"),
-                ),
-                // JSC accepts what serde rejected (a lone \u surrogate
-                // decodes there): keep the serde wording for that
-                // corner instead of inventing JSC bytes.
-                None => Failure::handled("record", format!("parsing input: {source}")),
-            });
-        }
-    };
+    // serde owns the parse wording (ADR-0008): the frame rides
+    // serde's message on stderr in BOTH channels, exit 1, after the
+    // silent domain auto-create.
+    let parsed: Value = serde_json::from_str(&raw).map_err(|source| {
+        Failure::error_line(
+            "record",
+            format!("Failed to parse JSON from stdin: {source}"),
+        )
+    })?;
     let items: Vec<Value> = match parsed {
         Value::Array(items) => items,
         single => vec![single],

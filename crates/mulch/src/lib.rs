@@ -25,7 +25,7 @@ mod error;
 pub mod git_context;
 pub mod hooks;
 mod ids;
-pub mod json_error;
+
 pub mod jsval;
 pub mod lock;
 pub mod prime_ranking;

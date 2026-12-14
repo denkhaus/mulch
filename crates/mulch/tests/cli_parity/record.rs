@@ -1627,13 +1627,14 @@ fn record_batch_unreadable_path_pins_the_io_errors() {
     }
 }
 
-/// mulch-943b: invalid JSON input (stdin and batch) fails with the
-/// JavaScriptCore parse-error bytes — `Failed to parse JSON from
-/// stdin: JSON Parse error: …` — on stderr in BOTH channels, exit 1,
-/// after the silent domain auto-create; nothing writes to the store.
+/// Invalid JSON input (stdin and batch) fails with the shared frame —
+/// `Failed to parse JSON from stdin: <serde parse message>` (serde
+/// owns the wording, ADR-0008: the JavaScriptCore parse-error emulator
+/// is deleted) — on stderr in BOTH channels, exit 1, after the silent
+/// domain auto-create; nothing writes to the store.
 #[test]
 fn record_invalid_json_parse_surface_pins_the_bytes() {
-    // one payload per JSC message family (identifier, EOF, token,
+    // one payload per serde message family (identifier, EOF, token,
     // trailing comma, single quotes, number, trailing garbage)
     let payloads = [
         "not json at all",
@@ -1655,8 +1656,7 @@ fn record_invalid_json_parse_surface_pins_the_bytes() {
             let our = run_stdin(&ours.0, Path::new(mulch_bin()), &args, payload);
             assert_eq!(our.code, 1, "stdin exit {payload} {mode:?}");
             assert!(
-                our.stderr
-                    .contains("Failed to parse JSON from stdin: JSON Parse error:"),
+                our.stderr.contains("Failed to parse JSON from stdin:"),
                 "stdin {payload} {mode:?}: {}",
                 our.stderr
             );
@@ -1666,8 +1666,7 @@ fn record_invalid_json_parse_surface_pins_the_bytes() {
             let our = run_in(&ours.0, Path::new(mulch_bin()), &args);
             assert_eq!(our.code, 1, "batch exit {payload} {mode:?}");
             assert!(
-                our.stderr
-                    .contains("Failed to parse JSON from stdin: JSON Parse error:"),
+                our.stderr.contains("Failed to parse JSON from stdin:"),
                 "batch {payload} {mode:?}: {}",
                 our.stderr
             );
@@ -1689,7 +1688,7 @@ fn record_invalid_json_parse_surface_pins_the_bytes() {
     );
     assert_eq!(
         plain.stderr,
-        "Error: Failed to parse JSON from stdin: JSON Parse error: Unexpected identifier \"not\"\n"
+        "Error: Failed to parse JSON from stdin: expected ident at line 1 column 2\n"
     );
     assert_eq!(plain.stdout, "");
     let json = run_stdin(
@@ -1701,7 +1700,7 @@ fn record_invalid_json_parse_surface_pins_the_bytes() {
     assert_eq!(
         json.stderr,
         "{\n  \"success\": false,\n  \"command\": \"record\",\n  \"error\": \"Failed to parse \
-         JSON from stdin: JSON Parse error: Unexpected identifier \\\"not\\\"\"\n}\n"
+         JSON from stdin: expected ident at line 1 column 2\"\n}\n"
     );
     assert_eq!(json.stdout, "");
 }
