@@ -2,3 +2,9 @@ target/
 .fabro/bin/
 .fabro/cook/
 .fabro/blobs/
+.fusion/
+.pi/
+.worktrees/
+fusion.db
+fusion.db-wal
+fusion.db-shm
