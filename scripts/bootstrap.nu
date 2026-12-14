@@ -42,7 +42,10 @@ def main [] {
         fail $".mise.toml [tools] missing: ($missing | str join ', ')"
     }
 
-    mise install
+    let install = (mise install | complete)
+    if ($install.exit_code != 0) {
+        fail $"mise install failed: ($install.stderr | str trim)"
+    }
 
     for tool in ($required | columns) {
         let spec = ($required | get $tool)
@@ -79,7 +82,10 @@ def main [] {
     print $"(ansi green)✓(ansi reset) stores → .seeds/ + .mulch/ present"
 
     # Hooks: lefthook.yml is inert until installed into .git/hooks.
-    lefthook install
+    let hooks = (lefthook install | complete)
+    if ($hooks.exit_code != 0) {
+        fail $"lefthook install failed: ($hooks.stderr | str trim)"
+    }
     for hook in ['.git/hooks/pre-commit' '.git/hooks/pre-push'] {
         if not ($hook | path exists) {
             fail $"($hook) not installed — `lefthook install` did not write it"

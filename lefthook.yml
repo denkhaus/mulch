@@ -1,9 +1,9 @@
 # lefthook config: the enforcement gates — secrets (betterleaks) and
 # the nushell lint (lint-nu) plus the format check before every
-# commit, the touched-crates quality gate before every push. All four
-# resolve their tools through mise/rustup (declared in .mise.toml /
-# rust-toolchain), so they run wherever the shims do — never against a
-# stray global binary.
+# commit, the touched-crates quality gate before every push. The
+# script gates resolve their interpreters through mise (`mise exec --`
+# wraps every nu call), the fmt gate rides rustup's pinned toolchain —
+# never a stray global binary.
 #
 # lefthook.yml is inert on its own — hooks activate only after
 # `lefthook install`, which `just bootstrap` runs. A fresh clone is
@@ -28,4 +28,4 @@ pre-push:
             # is on HEAD but not yet on the remote), not HEAD — at
             # push time the working tree is clean, so the default
             # would derive no touched crates and gate nothing.
-            run: nu scripts/qualitygate.nu origin/main
+            run: mise exec -- nu scripts/qualitygate.nu origin/main

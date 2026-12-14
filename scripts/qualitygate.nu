@@ -15,6 +15,15 @@
 const NEXTEST_RETRIES = 1
 
 def touched-crates [base: string] {
+    # Fail loud on an unresolvable base (the pre-push gate passes
+    # origin/main): a missing ref would make `git diff` fail
+    # mid-pipeline, nu swallows the failure, and the gate would exit
+    # green having checked nothing.
+    let verify = (git rev-parse --verify $base | complete)
+    if ($verify.exit_code != 0) {
+        print $"gate FAIL: diff base ($base) does not resolve — \(git fetch origin first\)"
+        exit 1
+    }
     let paths = ((git diff --name-only $base | lines | compact) | append (git ls-files --others --exclude-standard | lines | compact) | uniq)
     let crate_paths = ($paths | where {|p| ($p | str starts-with 'crates/') })
     # `parse` yields a table PER input string, so `each` would nest the
