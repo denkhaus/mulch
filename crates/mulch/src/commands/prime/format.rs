@@ -545,7 +545,7 @@ pub(crate) fn build_project_contract(
         raw_custom
             .and_then(|value| value.get(name))
             .and_then(|entry| entry.get("extends"))
-            .and_then(serde_yaml::Value::as_str)
+            .and_then(serde_norway::Value::as_str)
             .map(ToString::to_string)
     };
     let custom_types = registry

@@ -7,7 +7,7 @@
 //!
 //! Deviation families in play (README DEVIATIONS, historical): the
 //! store-wide writer lock and list-valued knob rewrites carry
-//! serde_yaml's 4-space sequence indent — asserted ungated on our
+//! serde_norway's 4-space sequence indent — asserted ungated on our
 //! side.
 
 use std::path::Path;
@@ -267,7 +267,7 @@ fn config_set_invalid_yaml_carries_the_prefix() {
     );
 }
 
-/// A list-valued knob set: OUR rewrite carries serde_yaml's sequence
+/// A list-valued knob set: OUR rewrite carries serde_norway's sequence
 /// indent (the documented config-rewrite deviation — 4 spaces where
 /// js-yaml emitted 6); asserted ungated on our bytes.
 #[test]
@@ -282,7 +282,7 @@ fn config_set_list_knob_is_silent_and_deviation_indented() {
     assert_eq!(our.code, 0, "{}", our.stderr);
     assert_eq!(our.stdout, "");
     assert_eq!(our.stderr, "");
-    // OUR rewrite: serde_yaml's 4-space sequence indent (the README
+    // OUR rewrite: serde_norway's 4-space sequence indent (the README
     // config-rewrite deviation)
     assert_eq!(
         read_store_file(&ours.0, "mulch.config.yaml"),

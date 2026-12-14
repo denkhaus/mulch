@@ -155,7 +155,7 @@ fn hook_scripts(config: &Config, event: HookEvent) -> Vec<String> {
     config
         .extra("hooks")
         .and_then(|hooks| hooks.get(event.key()))
-        .and_then(serde_yaml::Value::as_sequence)
+        .and_then(serde_norway::Value::as_sequence)
         .map_or_else(Vec::new, |scripts| {
             scripts
                 .iter()
@@ -171,7 +171,7 @@ fn hook_timeout(config: &Config) -> u64 {
     config
         .extra("hook_settings")
         .and_then(|settings| settings.get("timeout_ms"))
-        .and_then(serde_yaml::Value::as_f64)
+        .and_then(serde_norway::Value::as_f64)
         .filter(|ms| *ms > 0.0)
         // Fractional milliseconds are legal in the reference's
         // setTimeout; the caller works in whole milliseconds, and an

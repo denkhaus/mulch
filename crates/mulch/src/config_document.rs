@@ -14,7 +14,7 @@
 
 use std::path::Path;
 
-use serde_yaml::Mapping;
+use serde_norway::Mapping;
 
 /// The MulchConfig JSON Schema, pinned byte-for-byte from
 /// `ml config schema` (ml 0.10.7, 23144 bytes). `schema` prints it
@@ -71,7 +71,7 @@ pub fn read_effective(config_path: &Path) -> Result<Mapping, ConfigReadError> {
         std::io::ErrorKind::NotFound => ConfigReadError::Missing,
         _ => ConfigReadError::Parse(format!("reading {}: {source}", config_path.display())),
     })?;
-    let value: serde_yaml::Value = serde_yaml::from_str(&text).map_err(|source| {
+    let value: serde_norway::Value = serde_norway::from_str(&text).map_err(|source| {
         ConfigReadError::Parse(format!(
             "Failed to parse mulch.config.yaml: {source}. Check the YAML syntax."
         ))
@@ -81,26 +81,26 @@ pub fn read_effective(config_path: &Path) -> Result<Mapping, ConfigReadError> {
     // array in JS and then fails AJV as a non-object; we fold it to the
     // empty map, the same write behavior for every reachable case).
     let mut doc = match value {
-        serde_yaml::Value::Mapping(mapping) => mapping,
+        serde_norway::Value::Mapping(mapping) => mapping,
         _ => Mapping::new(),
     };
 
     // domains: normalizeDomains — legacy list → bare-object map;
     // non-object → empty map.
     let domains = doc.get(yaml_str("domains")).cloned().map_or_else(
-        || serde_yaml::Value::Mapping(Mapping::new()),
+        || serde_norway::Value::Mapping(Mapping::new()),
         |value| match value {
-            serde_yaml::Value::Sequence(items) => {
+            serde_norway::Value::Sequence(items) => {
                 let mut map = Mapping::new();
                 for item in items {
                     if let Some(name) = item.as_str() {
-                        map.insert(yaml_str(name), serde_yaml::Value::Mapping(Mapping::new()));
+                        map.insert(yaml_str(name), serde_norway::Value::Mapping(Mapping::new()));
                     }
                 }
-                serde_yaml::Value::Mapping(map)
+                serde_norway::Value::Mapping(map)
             }
-            mapping @ serde_yaml::Value::Mapping(_) => mapping,
-            _ => serde_yaml::Value::Mapping(Mapping::new()),
+            mapping @ serde_norway::Value::Mapping(_) => mapping,
+            _ => serde_norway::Value::Mapping(Mapping::new()),
         },
     );
     doc.insert(yaml_str("domains"), domains);
@@ -109,9 +109,9 @@ pub fn read_effective(config_path: &Path) -> Result<Mapping, ConfigReadError> {
     // then any extra user keys (JS spread order). A non-mapping user
     // block reads as absent.
     let governance = merge_defaults_block(doc.get(yaml_str("governance")), &[
-        ("max_entries", serde_yaml::Value::from(100_u64)),
-        ("warn_entries", serde_yaml::Value::from(150_u64)),
-        ("hard_limit", serde_yaml::Value::from(200_u64)),
+        ("max_entries", serde_norway::Value::from(100_u64)),
+        ("warn_entries", serde_norway::Value::from(150_u64)),
+        ("hard_limit", serde_norway::Value::from(200_u64)),
     ]);
     doc.insert(yaml_str("governance"), governance);
 
@@ -123,15 +123,15 @@ pub fn read_effective(config_path: &Path) -> Result<Mapping, ConfigReadError> {
             .and_then(|value| value.as_mapping())
             .and_then(|block| block.get(yaml_str("shelf_life"))),
         &[
-            ("tactical", serde_yaml::Value::from(14_u64)),
-            ("observational", serde_yaml::Value::from(30_u64)),
+            ("tactical", serde_norway::Value::from(14_u64)),
+            ("observational", serde_norway::Value::from(30_u64)),
         ],
     );
     let mut defaults = Mapping::new();
     defaults.insert(yaml_str("shelf_life"), shelf);
     doc.insert(
         yaml_str("classification_defaults"),
-        serde_yaml::Value::Mapping(defaults),
+        serde_norway::Value::Mapping(defaults),
     );
     Ok(doc)
 }
@@ -140,29 +140,29 @@ pub fn read_effective(config_path: &Path) -> Result<Mapping, ConfigReadError> {
 /// then the user block's values (same keys overwritten in place,
 /// extra keys appended in user order — `{...defaults, ...user}`).
 fn merge_defaults_block(
-    user: Option<&serde_yaml::Value>,
-    defaults: &[(&str, serde_yaml::Value)],
-) -> serde_yaml::Value {
+    user: Option<&serde_norway::Value>,
+    defaults: &[(&str, serde_norway::Value)],
+) -> serde_norway::Value {
     let mut merged = Mapping::new();
     for (key, value) in defaults {
         merged.insert(yaml_str(key), value.clone());
     }
-    if let Some(user) = user.and_then(serde_yaml::Value::as_mapping) {
+    if let Some(user) = user.and_then(serde_norway::Value::as_mapping) {
         for (key, value) in user {
             merged.insert(key.clone(), value.clone());
         }
     }
-    serde_yaml::Value::Mapping(merged)
+    serde_norway::Value::Mapping(merged)
 }
 
 // ---- the document dump ----
 
-/// Serializes the document with serde_yaml in mapping order (js-yaml
+/// Serializes the document with serde_norway in mapping order (js-yaml
 /// `yaml.dump(cfg, {lineWidth: -1})`; the serde indentation of nested
 /// sequences is the documented config-rewrite deviation, README
 /// DEVIATIONS). A trailing newline is included, like both serializers.
 pub fn dump_yaml(doc: &Mapping) -> String {
-    serde_yaml::to_string(&serde_yaml::Value::Mapping(doc.clone()))
+    serde_norway::to_string(&serde_norway::Value::Mapping(doc.clone()))
         .expect("YAML mapping serialization is infallible")
 }
 
@@ -181,18 +181,18 @@ pub fn split_path(path: &str) -> Vec<String> {
 /// intermediates; a non-object (null/scalar/array) intermediate is
 /// REPLACED by a fresh map; the leaf insert keeps an existing key's
 /// position or appends.
-pub fn set_at_path(node: &mut Mapping, segments: &[String], value: serde_yaml::Value) {
+pub fn set_at_path(node: &mut Mapping, segments: &[String], value: serde_norway::Value) {
     let key = segments[0].as_str();
     if segments.len() == 1 {
         node.insert(yaml_str(key), value);
         return;
     }
-    if !node.get(key).is_some_and(serde_yaml::Value::is_mapping) {
-        node.insert(yaml_str(key), serde_yaml::Value::Mapping(Mapping::new()));
+    if !node.get(key).is_some_and(serde_norway::Value::is_mapping) {
+        node.insert(yaml_str(key), serde_norway::Value::Mapping(Mapping::new()));
     }
     let Some(child) = node
         .get_mut(key)
-        .and_then(serde_yaml::Value::as_mapping_mut)
+        .and_then(serde_norway::Value::as_mapping_mut)
     else {
         return;
     };
@@ -226,14 +226,14 @@ fn unset_walk(node: &mut Mapping, segments: &[String], prefix: &[String]) -> boo
         node.shift_remove(key);
         return true;
     }
-    if !node.get(key).is_some_and(serde_yaml::Value::is_mapping) {
+    if !node.get(key).is_some_and(serde_norway::Value::is_mapping) {
         return false;
     }
     let mut child_prefix = prefix.to_vec();
     child_prefix.push(key.to_string());
     let changed = node
         .get_mut(key)
-        .and_then(serde_yaml::Value::as_mapping_mut)
+        .and_then(serde_norway::Value::as_mapping_mut)
         .is_some_and(|child| unset_walk(child, &segments[1..], &child_prefix));
     if !changed {
         return false;
@@ -242,7 +242,7 @@ fn unset_walk(node: &mut Mapping, segments: &[String], prefix: &[String]) -> boo
     // THIS node's schema context (the absolute prefix).
     let empty = node
         .get(key)
-        .and_then(serde_yaml::Value::as_mapping)
+        .and_then(serde_norway::Value::as_mapping)
         .is_some_and(Mapping::is_empty);
     if empty && !is_required_in_schema(prefix, key) {
         node.shift_remove(key);
@@ -555,16 +555,16 @@ pub fn type_matches(expected: &str, instance: &serde_json::Value) -> bool {
 /// keys stringify, and an INTEGRAL float becomes an integer (JS has
 /// one number kind — `1.0` prints `1` both in `config show` and in
 /// js-yaml's dump).
-pub fn yaml_to_json(value: &serde_yaml::Value) -> serde_json::Value {
+pub fn yaml_to_json(value: &serde_norway::Value) -> serde_json::Value {
     match value {
-        serde_yaml::Value::Null => serde_json::Value::Null,
-        serde_yaml::Value::Bool(flag) => serde_json::Value::Bool(*flag),
-        serde_yaml::Value::Number(number) => json_number(number),
-        serde_yaml::Value::String(text) => serde_json::Value::String(text.clone()),
-        serde_yaml::Value::Sequence(items) => {
+        serde_norway::Value::Null => serde_json::Value::Null,
+        serde_norway::Value::Bool(flag) => serde_json::Value::Bool(*flag),
+        serde_norway::Value::Number(number) => json_number(number),
+        serde_norway::Value::String(text) => serde_json::Value::String(text.clone()),
+        serde_norway::Value::Sequence(items) => {
             serde_json::Value::Array(items.iter().map(yaml_to_json).collect())
         }
-        serde_yaml::Value::Mapping(mapping) => {
+        serde_norway::Value::Mapping(mapping) => {
             let mut object = serde_json::Map::new();
             for (key, value) in mapping {
                 // Non-string mapping keys stringify (JS object keys):
@@ -577,13 +577,13 @@ pub fn yaml_to_json(value: &serde_yaml::Value) -> serde_json::Value {
             }
             serde_json::Value::Object(object)
         }
-        serde_yaml::Value::Tagged(tagged) => yaml_to_json(&tagged.value),
+        serde_norway::Value::Tagged(tagged) => yaml_to_json(&tagged.value),
     }
 }
 
 /// One YAML number as the JSON value JS would hold: integers stay,
 /// integral floats collapse to integers (|x| within JS safe range).
-fn json_number(number: &serde_yaml::Number) -> serde_json::Value {
+fn json_number(number: &serde_norway::Number) -> serde_json::Value {
     if let Some(integer) = number.as_i64() {
         return serde_json::Value::from(integer);
     }
@@ -606,27 +606,27 @@ fn json_number(number: &serde_yaml::Number) -> serde_json::Value {
 
 /// The dump-side twin of [`json_number`]: integral floats become
 /// integers IN the document, so `yaml.dump` writes `1` where js-yaml
-/// writes `1` for the JS number 1.0 (serde_yaml would write `1.0`).
-pub fn normalize_yaml_numbers(value: serde_yaml::Value) -> serde_yaml::Value {
+/// writes `1` for the JS number 1.0 (serde_norway would write `1.0`).
+pub fn normalize_yaml_numbers(value: serde_norway::Value) -> serde_norway::Value {
     match value {
-        serde_yaml::Value::Number(number) => match json_number(&number) {
+        serde_norway::Value::Number(number) => match json_number(&number) {
             serde_json::Value::Number(json) => {
-                serde_yaml::to_value(&json).unwrap_or(serde_yaml::Value::Number(number))
+                serde_norway::to_value(&json).unwrap_or(serde_norway::Value::Number(number))
             }
-            _ => serde_yaml::Value::Number(number),
+            _ => serde_norway::Value::Number(number),
         },
-        serde_yaml::Value::Sequence(items) => {
-            serde_yaml::Value::Sequence(items.into_iter().map(normalize_yaml_numbers).collect())
+        serde_norway::Value::Sequence(items) => {
+            serde_norway::Value::Sequence(items.into_iter().map(normalize_yaml_numbers).collect())
         }
-        serde_yaml::Value::Mapping(mapping) => serde_yaml::Value::Mapping(
+        serde_norway::Value::Mapping(mapping) => serde_norway::Value::Mapping(
             mapping
                 .into_iter()
                 .map(|(key, value)| (key, normalize_yaml_numbers(value)))
                 .collect(),
         ),
-        serde_yaml::Value::Tagged(tagged) => {
+        serde_norway::Value::Tagged(tagged) => {
             let inner = normalize_yaml_numbers(tagged.value);
-            serde_yaml::Value::Tagged(Box::new(serde_yaml::value::TaggedValue {
+            serde_norway::Value::Tagged(Box::new(serde_norway::value::TaggedValue {
                 tag:   tagged.tag,
                 value: inner,
             }))
@@ -635,9 +635,9 @@ pub fn normalize_yaml_numbers(value: serde_yaml::Value) -> serde_yaml::Value {
     }
 }
 
-/// The `serde_yaml` string key (one owner, like the lib's copy).
-fn yaml_str(text: &str) -> serde_yaml::Value {
-    serde_yaml::Value::String(text.to_owned())
+/// The `serde_norway` string key (one owner, like the lib's copy).
+fn yaml_str(text: &str) -> serde_norway::Value {
+    serde_norway::Value::String(text.to_owned())
 }
 
 #[cfg(test)]
@@ -776,7 +776,7 @@ mod tests {
             "domains:\n  - alpha\n  - beta\ngovernance:\n  max_entries: 7\n",
         );
         let doc = read_effective(&dir.join(".mulch").join("mulch.config.yaml")).expect("reads");
-        let json = yaml_to_json(&serde_yaml::Value::Mapping(doc));
+        let json = yaml_to_json(&serde_norway::Value::Mapping(doc));
         assert_eq!(
             json,
             serde_json::json!({
@@ -800,7 +800,7 @@ mod tests {
         // JS assignment order.
         let dir = scratch_config("cfg-bare", "version: '1'\n");
         let doc = read_effective(&dir.join(".mulch").join("mulch.config.yaml")).expect("reads");
-        let json = yaml_to_json(&serde_yaml::Value::Mapping(doc));
+        let json = yaml_to_json(&serde_norway::Value::Mapping(doc));
         let serde_json::Value::Object(object) = &json else {
             panic!("object");
         };
@@ -825,7 +825,7 @@ mod tests {
         set_at_path(
             &mut doc,
             &split_path("governance.max_entries"),
-            serde_yaml::Value::from(5),
+            serde_norway::Value::from(5),
         );
         let dumped = dump_yaml(&doc);
         assert_eq!(
@@ -850,11 +850,11 @@ mod tests {
     #[test]
     fn set_at_path_replaces_non_object_intermediates() {
         let mut doc = Mapping::new();
-        doc.insert(yaml_str("search"), serde_yaml::Value::from("oops"));
+        doc.insert(yaml_str("search"), serde_norway::Value::from("oops"));
         set_at_path(
             &mut doc,
             &split_path("search.boost_factor"),
-            serde_yaml::Value::from(0.5),
+            serde_norway::Value::from(0.5),
         );
         assert_eq!(
             yaml_to_json(doc.get(yaml_str("search")).expect("present")),
@@ -873,7 +873,7 @@ mod tests {
         set_at_path(
             &mut doc,
             &split_path("prime.tier_weights.star"),
-            serde_yaml::Value::from(5),
+            serde_norway::Value::from(5),
         );
         assert!(unset_at_path(
             &mut doc,
@@ -896,7 +896,7 @@ mod tests {
             "required parent kept"
         );
         let mut errors = Vec::new();
-        let json = yaml_to_json(&serde_yaml::Value::Mapping(doc));
+        let json = yaml_to_json(&serde_norway::Value::Mapping(doc));
         validate_node(schema(), &json, "", &mut errors);
         assert_eq!(
             errors.iter().map(render_schema_error).collect::<Vec<_>>(),
@@ -909,7 +909,7 @@ mod tests {
         set_at_path(
             &mut doc,
             &split_path("search.boost_factor"),
-            serde_yaml::Value::from(0.5),
+            serde_norway::Value::from(0.5),
         );
         assert!(!unset_at_path(
             &mut doc,
@@ -939,18 +939,18 @@ mod tests {
             doc.insert(yaml_str("version"), yaml_str("1"));
             doc.insert(
                 yaml_str("domains"),
-                serde_yaml::Value::Mapping(Mapping::new()),
+                serde_norway::Value::Mapping(Mapping::new()),
             );
             doc.insert(
                 yaml_str("governance"),
-                serde_yaml::to_value(serde_json::json!({
+                serde_norway::to_value(serde_json::json!({
                     "max_entries": 100, "warn_entries": 150, "hard_limit": 200
                 }))
                 .expect("serializes"),
             );
             doc.insert(
                 yaml_str("classification_defaults"),
-                serde_yaml::to_value(serde_json::json!({
+                serde_norway::to_value(serde_json::json!({
                     "shelf_life": {"tactical": 14, "observational": 30}
                 }))
                 .expect("serializes"),
@@ -958,9 +958,9 @@ mod tests {
             set_at_path(
                 &mut doc,
                 &split_path(set_path),
-                serde_yaml::to_value(&value).expect("serializes"),
+                serde_norway::to_value(&value).expect("serializes"),
             );
-            let json = yaml_to_json(&serde_yaml::Value::Mapping(doc));
+            let json = yaml_to_json(&serde_norway::Value::Mapping(doc));
             let mut errors = Vec::new();
             validate_node(schema(), &json, "", &mut errors);
             let lines: Vec<String> = errors.iter().map(render_schema_error).collect();
@@ -1002,7 +1002,7 @@ mod tests {
         let doc = read_effective_scratch("version: '1'\ndomains: {}\n");
         let mut doc = doc;
         doc.shift_remove(yaml_str("version"));
-        let json = yaml_to_json(&serde_yaml::Value::Mapping(doc));
+        let json = yaml_to_json(&serde_norway::Value::Mapping(doc));
         let mut errors = Vec::new();
         validate_node(schema(), &json, "", &mut errors);
         assert_eq!(
@@ -1017,16 +1017,16 @@ mod tests {
     #[test]
     fn integral_floats_collapse_like_js_numbers() {
         assert_eq!(
-            yaml_to_json(&serde_yaml::Value::from(1.0_f64)),
+            yaml_to_json(&serde_norway::Value::from(1.0_f64)),
             serde_json::json!(1)
         );
         assert_eq!(
-            yaml_to_json(&serde_yaml::Value::from(0.5_f64)),
+            yaml_to_json(&serde_norway::Value::from(0.5_f64)),
             serde_json::json!(0.5)
         );
-        let normalized = normalize_yaml_numbers(serde_yaml::Value::from(2.0_f64));
+        let normalized = normalize_yaml_numbers(serde_norway::Value::from(2.0_f64));
         assert_eq!(dump_single(&normalized), "search:\n  boost_factor: 2\n");
-        let kept = normalize_yaml_numbers(serde_yaml::Value::from(0.5_f64));
+        let kept = normalize_yaml_numbers(serde_norway::Value::from(0.5_f64));
         assert_eq!(dump_single(&kept), "search:\n  boost_factor: 0.5\n");
     }
 
@@ -1060,16 +1060,16 @@ mod tests {
     }
 
     /// Dumps `{search: {boost_factor: <value>}}` for one number.
-    fn dump_single(value: &serde_yaml::Value) -> String {
+    fn dump_single(value: &serde_norway::Value) -> String {
         let mut inner = Mapping::new();
         inner.insert(yaml_str("boost_factor"), value.clone());
         let mut doc = Mapping::new();
-        doc.insert(yaml_str("search"), serde_yaml::Value::Mapping(inner));
+        doc.insert(yaml_str("search"), serde_norway::Value::Mapping(inner));
         dump_yaml(&doc)
     }
 
     /// A YAML number from an f64 literal (test sugar).
-    fn yaml_to_yaml(value: f64) -> serde_yaml::Value {
-        normalize_yaml_numbers(serde_yaml::Value::from(value))
+    fn yaml_to_yaml(value: f64) -> serde_norway::Value {
+        normalize_yaml_numbers(serde_norway::Value::from(value))
     }
 }

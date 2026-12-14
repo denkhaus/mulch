@@ -6,7 +6,7 @@
 //! channel (every store command fails before doing work); the row
 //! builder resolves `extends` inheritance parent-first.
 
-use serde_yaml::Value as Yaml;
+use serde_norway::Value as Yaml;
 
 use crate::ids::{REGISTRY, SummaryLaw, SummaryPart, TypeSpec};
 
@@ -760,7 +760,7 @@ mod tests {
     use super::*;
 
     fn cfg(yaml: &str) -> CustomTypeCfg {
-        let value: Yaml = serde_yaml::from_str(yaml).expect("yaml");
+        let value: Yaml = serde_norway::from_str(yaml).expect("yaml");
         cfg_from_yaml(&value)
     }
 
@@ -773,28 +773,28 @@ mod tests {
         // JSON.stringify shapes for the invalid-legacy-name message
         // (probed vs ml 0.10.7, 2026-10-17).
         assert_eq!(
-            json_stringify(&serde_yaml::from_str::<Yaml>("123").expect("yaml")),
+            json_stringify(&serde_norway::from_str::<Yaml>("123").expect("yaml")),
             "123"
         );
         assert_eq!(
-            json_stringify(&serde_yaml::from_str::<Yaml>("1.5").expect("yaml")),
+            json_stringify(&serde_norway::from_str::<Yaml>("1.5").expect("yaml")),
             "1.5"
         );
         assert_eq!(
-            json_stringify(&serde_yaml::from_str::<Yaml>("null").expect("yaml")),
+            json_stringify(&serde_norway::from_str::<Yaml>("null").expect("yaml")),
             "null"
         );
         assert_eq!(
-            json_stringify(&serde_yaml::from_str::<Yaml>("true").expect("yaml")),
+            json_stringify(&serde_norway::from_str::<Yaml>("true").expect("yaml")),
             "true"
         );
         assert_eq!(json_stringify(&Yaml::String(String::new())), "\"\"");
         assert_eq!(
-            json_stringify(&serde_yaml::from_str::<Yaml>("[x, 2]").expect("yaml")),
+            json_stringify(&serde_norway::from_str::<Yaml>("[x, 2]").expect("yaml")),
             "[\"x\",2]"
         );
         assert_eq!(
-            json_stringify(&serde_yaml::from_str::<Yaml>("{a: 1}").expect("yaml")),
+            json_stringify(&serde_norway::from_str::<Yaml>("{a: 1}").expect("yaml")),
             "{\"a\":1}"
         );
     }
@@ -894,7 +894,7 @@ mod tests {
 
     #[test]
     fn entries_treat_a_string_custom_types_as_indexed_chars() {
-        let value: Yaml = serde_yaml::from_str("oops").expect("yaml");
+        let value: Yaml = serde_norway::from_str("oops").expect("yaml");
         let entries = entries(Some(&value));
         assert_eq!(entries.len(), 4);
         assert_eq!(entries[0].0, "0");

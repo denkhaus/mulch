@@ -94,7 +94,7 @@ pub enum Error {
         path:   PathBuf,
         /// The underlying YAML failure.
         #[source]
-        source: serde_yaml::Error,
+        source: serde_norway::Error,
     },
 
     /// A config field has the wrong shape.
@@ -106,7 +106,7 @@ pub enum Error {
         field:  &'static str,
         /// The underlying YAML failure.
         #[source]
-        source: serde_yaml::Error,
+        source: serde_norway::Error,
     },
 
     /// A JSONL line in a rewritten file is not valid JSON.

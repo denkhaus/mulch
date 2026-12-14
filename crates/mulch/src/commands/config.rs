@@ -29,7 +29,7 @@ use mulch::config_document::{
     schema, set_at_path, split_path, unset_at_path, validate_node, validate_path_in_schema,
     walk_config, walk_schema_default, yaml_to_json,
 };
-use serde_yaml::Mapping;
+use serde_norway::Mapping;
 
 use crate::cli::{ConfigSub, GlobalOpts};
 use crate::output::{EXIT_ERROR, Failure, print_json};
@@ -85,7 +85,7 @@ fn plain_failure(opts: &GlobalOpts, message: impl Into<String>) -> Failure {
 fn show(opts: &GlobalOpts, path: Option<&str>) -> Result<(), Failure> {
     let effective = read_effective(&config_path()?)
         .map_err(|source| plain_failure(opts, render_read_error(&source)))?;
-    let json = yaml_to_json(&serde_yaml::Value::Mapping(effective));
+    let json = yaml_to_json(&serde_norway::Value::Mapping(effective));
     let Some(path) = path else {
         print_json(&json, false);
         return Ok(());
@@ -122,7 +122,7 @@ fn set(opts: &GlobalOpts, path: &str, value: &str) -> Result<(), Failure> {
     }
     let config_path = store_gate(opts, "set")?;
     validate_path_in_schema(&segments).map_err(|message| plain_failure(opts, message))?;
-    let parsed: serde_yaml::Value = serde_yaml::from_str(value)
+    let parsed: serde_norway::Value = serde_norway::from_str(value)
         .map_err(|source| plain_failure(opts, format!("Invalid YAML for <value>: {source}")))?;
     let parsed = normalize_yaml_numbers(parsed);
 
@@ -217,7 +217,7 @@ fn lock_store(opts: &GlobalOpts, config_path: &Path) -> Result<mulch::lock::Writ
 /// in schema order, additionalProperties in instance order — the
 /// traversal AJV's allErrors walk produced in the probes.
 fn validate_mutation(opts: &GlobalOpts, doc: &Mapping, verb: &str) -> Result<(), Failure> {
-    let json = yaml_to_json(&serde_yaml::Value::Mapping(doc.clone()));
+    let json = yaml_to_json(&serde_norway::Value::Mapping(doc.clone()));
     let mut errors = Vec::new();
     validate_node(schema(), &json, "", &mut errors);
     if errors.is_empty() {
