@@ -1,6 +1,6 @@
 //! Shared integration-test scaffolding. Each test binary includes
 //! this module (`mod common;` from `tests/*.rs`, or
-//! `#[path = "../common/mod.rs"]` from inside `tests/cli_parity/`)
+//! `#[path = "../common/mod.rs"]` from inside `tests/battery/`)
 //! — the helper is byte-identical everywhere, the pid in the path
 //! keeps parallel binaries from colliding.
 

@@ -92,7 +92,7 @@ pub fn prime_output(format: crate::render::Format, sections: &[String]) -> Strin
 }
 
 /// `formatPrimeOutputCompact`.
-pub fn prime_output_compact(sections: &[String]) -> String {
+pub(crate) fn prime_output_compact(sections: &[String]) -> String {
     let empty = "No expertise recorded yet. Use `ml add <domain>` to create a domain, then `ml record` to add records.";
     let middle = if sections.is_empty() {
         promote_mulch(empty)
@@ -125,7 +125,7 @@ pub fn prime_output_compact(sections: &[String]) -> String {
 }
 
 /// `formatPrimeOutput` (markdown, full details).
-pub fn prime_output_markdown(sections: &[String]) -> String {
+pub(crate) fn prime_output_markdown(sections: &[String]) -> String {
     let empty = "No expertise recorded yet. Use `ml add <domain>` to create a domain, then `ml record` to add records.";
     let middle = if sections.is_empty() {
         promote_mulch(empty)
@@ -232,7 +232,7 @@ pub fn prime_output_markdown(sections: &[String]) -> String {
 }
 
 /// `formatPrimeOutputXml`.
-pub fn prime_output_xml(sections: &[String]) -> String {
+pub(crate) fn prime_output_xml(sections: &[String]) -> String {
     let empty =
         "  <empty>No expertise recorded yet. Use ml add and ml record to get started.</empty>";
     let middle = if sections.is_empty() {
@@ -245,7 +245,7 @@ pub fn prime_output_xml(sections: &[String]) -> String {
 
 /// `formatPrimeOutputPlain`: the spawn-injection contract — domain
 /// sections only, no envelope.
-pub fn prime_output_plain(sections: &[String]) -> String {
+pub(crate) fn prime_output_plain(sections: &[String]) -> String {
     if sections.is_empty() {
         return promote_mulch(
             "No expertise recorded yet. Use `ml add <domain>` and `ml record` to get started.",
