@@ -1,9 +1,9 @@
 {
-  "sprints_completed": 65,
-  "sprints_reflected": 65,
-  "last_arch_review_at_sprint": 63,
+  "sprints_completed": 66,
+  "sprints_reflected": 66,
+  "last_arch_review_at_sprint": 66,
   "last_reflection": "2026-12-14",
-  "last_code_review_at_sprint": 65,
+  "last_code_review_at_sprint": 66,
   "last_rust_security_review_at_sprint": 65,
   "sprints": [
     {
@@ -64,6 +64,12 @@
       "sprint": 65,
       "notes": [
         "sprint 65 closed 2026-12-14 (973e CLOSED via slice 2 + the rust-security pass; 1 closed, 0 filed; review pending-in-session): 973e SLICE 2 (3c21779): render_core_error UNPREFIXED - all NINE handled_on_stderr consumers migrated to error_line (ready, restore x2, audit x2, learn, search, store x2); the Error: idiom is owned by error_line alone, added exactly once. The sprint-64 withdrawal's cause understood: the consumer set spans MORE files than the handled_on_stderr survey showed (archive/delete/validate route through store.rs's seams) - slice 2 migrated every consumer in one motion and the pins held byte-identical. HONEST SCOPE: the seed's ~3-ctor aspiration lands as FIVE with a clean partition (handled = stdout, handled_on_stderr = verbatim stderr, error_line = the idiom, divergent = explicit pair incl. equal halves, rendered_exit = exit-only); the remaining shrink would churn ~24 sites for zero behavior gain - the real itch (the invisible flag mutations, the render-law prefix surgery) is fixed. RUST-SECURITY PASS (third, boundary 60->65): audit CLEAN (61 deps, zero findings), churn sprints 61-65 = the d4ae rename + the sprint-62 lockfile bumps only; baseline recorded (dev-loop rust-security-pass-65); next boundary 70. Ledger 674 neutral. Gates GREEN. NEXT: sprint 66 = free choice (5525 battery hygiene, f43b render-mass-to-lib - the gate's HIGH); arch gate at 66 (60+6? no: 63+3=66), rust-security at 70."
+      ]
+    },
+    {
+      "sprint": 66,
+      "notes": [
+        "sprint 66 closed 2026-12-14 (a912 + f43b + dfc3; 3 closed, 0 filed; review pending-in-session): THE RENDER-MASS MOVED TO THE LIB (f43b, f6bf519): render.rs (1662 ln) + prime_format.rs (1181 ln) are pub lib modules now - the six command consumers import mulch::render::*/mulch::prime_format::*; the stale 16da dead_code allow LIFTED and the compiler found nothing genuinely dead (the @66 explorer's mask concern resolved - everything was consumed). C3 FOLDED (dfc3): summary_text owned once in the lib beside record_summary_value - the law was stated in more places than the gate counted (nine further callers beyond the three shapes: archive/compact/rank/diff_cmd/delete/restore/search), all on one owner. a912: homepage dropped (the redundant_homepage warning gone). FOLDED from the @66 gate: C1 (handled_on_stderr's doc had borrowed error_line's idiom description in slice 1 - corrected to the bare-message law), C2 (config_document's header now states the verdict/wording split), the twin helpers folded, the divergent doc allows equal halves. ARCH GATE @66 (explorer over the 64/65 cycle): verdict SEAMS HEALTHY, no Strong - C1-C3 hygiene-grade, all folded; backlog re-rated: 5525 has fresh evidence (da4e added three scratch fixtures to config.rs's test mod - fold into 5525, no new seed); 81ab untouched. Byte-neutral: 674 green, the render gold tables moved with the module. Ledger neutral. NEXT: sprint 67 = 5525 (battery hygiene incl. the stamp sweep + the da4e fixtures) or f43b's follow-ons; arch gate at 69, rust-security at 70."
       ]
     }
   ],
