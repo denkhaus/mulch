@@ -183,7 +183,7 @@ pub(super) fn run(opts: &GlobalOpts, id: &str) -> Result<(), Failure> {
             "✓ Restored {}{rid} to {domain} (archived: {}): {}",
             removed.record_type(),
             value_text(&original_reason),
-            crate::commands::failure::summary_text(
+            mulch::summary_text(
                 mulch::record_summary_value(store.registry(), &live)
                     .ok()
                     .flatten()

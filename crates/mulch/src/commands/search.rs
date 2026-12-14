@@ -58,8 +58,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &SearchArgs) -> Result<(), Failure> {
     let domains =
         crate::commands::store::resolve_domain_set("search", &store, domain_flag, opts.json)?;
 
-    let format =
-        crate::commands::render::Format::parse(opts.format.as_deref().unwrap_or("markdown"));
+    let format = mulch::render::Format::parse(opts.format.as_deref().unwrap_or("markdown"));
     let mut total: u64 = 0;
     let mut rows: Vec<Value> = Vec::new();
     let mut sections: Vec<String> = Vec::new();
@@ -96,7 +95,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &SearchArgs) -> Result<(), Failure> {
                 total += matches.len() as u64;
                 let last_updated =
                     crate::commands::store::view_modified_ts("search", &store, domain)?;
-                sections.push(crate::commands::render::render_section(
+                sections.push(mulch::render::render_section(
                     format,
                     store.registry(),
                     domain,
@@ -248,7 +247,7 @@ fn record_type(record: &Value) -> &str {
 /// summary field, non-strings coerced.
 fn archived_summary(record: &Value, registry: &mulch::Registry) -> Result<String, Failure> {
     crate::commands::failure::summary_raw("search", registry, record)
-        .map(|raw| crate::commands::failure::summary_text(raw.as_ref()))
+        .map(|raw| mulch::summary_text(raw.as_ref()))
 }
 
 /// Reads one domain's live records strictly (the global

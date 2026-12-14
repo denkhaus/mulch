@@ -57,12 +57,13 @@ impl Failure {
         )
     }
 
-    /// Builds a handled error whose JSON envelope renders on stderr
-    /// with the `Error:` idiom: plain stderr renders
-    /// `Error: <message>`, the json envelope carries the bare
-    /// message. THE stderr ctor (mulch-973e folded
-    /// `handled_on_stderr` into it — its sites composed the prefix
-    /// by hand; the idiom owns that now).
+    /// Builds a handled error whose JSON envelope renders on stderr,
+    /// the message VERBATIM: plain stderr prints the message as-is
+    /// (no `Error:` prefix added — sites whose wording carries the
+    /// idiom compose it themselves), the json envelope carries the
+    /// same message (the strip is a no-op). The no-idiom stderr twin
+    /// of [`Failure::error_line`]; the render_core_error consumer set
+    /// migrated onto [`Failure::error_line`] in mulch-973e slice 2.
     pub(crate) fn handled_on_stderr(command: &str, error: impl Into<String>) -> Self {
         let mut failure = Self::handled(command, error);
         failure.envelope_to_stderr = true;

@@ -33,7 +33,6 @@ mod query;
 mod rank;
 mod ready;
 mod record;
-mod render;
 mod restore;
 mod search;
 mod setup;

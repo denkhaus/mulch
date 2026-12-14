@@ -5,7 +5,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository = "https://github.com/denkhaus/mulch"
-homepage = "https://github.com/denkhaus/mulch"
 readme = "../../README.md"
 
 [dependencies]

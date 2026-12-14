@@ -28,9 +28,13 @@ use std::collections::HashMap;
 
 use jiff::Timestamp;
 use mulch::budget::{DomainRecords, apply_budget, estimate_tokens};
+use mulch::prime_format::{
+    ManifestDomain, contract_block, manifest_output, manifest_payload, prime_output, session_close,
+};
 use mulch::prime_ranking::{
     ActiveContext, build_surface_annotations, resolve_tier_weights, sort_by_trust,
 };
+use mulch::render::estimate_record_text;
 use mulch::{Config, Governance, StoreFiles};
 use serde_json::{Map, Value};
 
@@ -38,14 +42,8 @@ use crate::cli::{GlobalOpts, PrimeArgs};
 use crate::commands::active_work::resolve_active_work;
 use crate::commands::git_context::GitContext;
 use crate::commands::hooks_surface::{HookPhase, print_hook_warnings};
-use crate::commands::prime::format::{
-    ManifestDomain, contract_block, manifest_output, manifest_payload, prime_output, session_close,
-};
-use crate::commands::render::estimate_record_text;
 use crate::commands::store::ensure_canonical;
 use crate::output::{Failure, print_line};
-
-mod format;
 
 /// One loaded domain: records plus the file's mtime.
 struct Loaded {
@@ -67,7 +65,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
         .unwrap_or_else(|| if args.full { "markdown" } else { "compact" }.to_string());
     // The ONE parse — every family (sections, envelope, manifest,
     // contract, session close) threads the value (D1, mulch-3e3b).
-    let output_format = crate::commands::render::Format::parse(&prime_format);
+    let output_format = mulch::render::Format::parse(&prime_format);
 
     if args.manifest && args.full {
         return Err(prime_error(
@@ -328,7 +326,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
                 output_format,
                 Timestamp::now(),
             );
-            if output_format != crate::commands::render::Format::Plain {
+            if output_format != mulch::render::Format::Plain {
                 let reminder = session_close(output_format, session_close_config.as_ref());
                 if !reminder.is_empty() {
                     text.push_str("\n\n");
@@ -393,7 +391,7 @@ fn full_mode_output(
     args: &PrimeArgs,
     store: &StoreFiles,
     loaded: &[Loaded],
-    output_format: crate::commands::render::Format,
+    output_format: mulch::render::Format,
     budget_enabled: bool,
     budget: usize,
     annotation_context: Option<&ActiveContext>,
@@ -597,7 +595,7 @@ fn full_mode_output(
         // The ONE family table (mulch-1c32): prime differs from
         // search/query on exactly two axes — annotations and
         // `--full || --verbose`.
-        sections.push(crate::commands::render::render_section(
+        sections.push(mulch::render::render_section(
             output_format,
             registry,
             &group.domain,
@@ -617,7 +615,7 @@ fn full_mode_output(
             dropped_domain_count,
         ));
     }
-    if output_format != crate::commands::render::Format::Plain {
+    if output_format != mulch::render::Format::Plain {
         let reminder = session_close(output_format, session_close_config);
         if !reminder.is_empty() {
             output.push_str("\n\n");

@@ -31,7 +31,6 @@
 use serde_json::{Map, Value};
 
 use crate::cli::{DiffArgs, GlobalOpts};
-use crate::commands::failure::summary_text;
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
 /// One domain's diff entry (diff.ts:10-14): the FULL parsed records,
@@ -183,7 +182,7 @@ fn record_summary(registry: &mulch::Registry, record: &Value) -> Result<String, 
         ));
     }
     mulch::record_summary_value(registry, record)
-        .map(|value| summary_text(value.as_ref()))
+        .map(|value| mulch::summary_text(value.as_ref()))
         .map_err(|source| Failure::error_line("diff", source))
 }
 

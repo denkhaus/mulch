@@ -232,7 +232,7 @@ pub(super) fn run(
     } else {
         let mut text = String::new();
         for (id, kind, summary) in &deleted {
-            let summary = crate::commands::failure::summary_text(summary.as_ref());
+            let summary = mulch::summary_text(summary.as_ref());
             let verb = if dry_run {
                 "[DRY RUN] Would delete"
             } else if bulk {

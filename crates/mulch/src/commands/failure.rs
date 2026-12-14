@@ -115,10 +115,6 @@ pub(crate) fn summary_raw(
 
 /// The plain rendering of a raw summary: `String(value)` — `None`
 /// renders `undefined` like a JS template literal.
-pub(crate) fn summary_text(raw: Option<&serde_json::Value>) -> String {
-    raw.map_or_else(|| "undefined".into(), mulch::value_text)
-}
-
 /// Renders a format-core read error the way the reference does (the
 /// malformed-line and unknown-type contracts are byte-pinned).
 pub(crate) fn render_core_error(error: &Error) -> String {

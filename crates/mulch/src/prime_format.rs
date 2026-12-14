@@ -13,16 +13,16 @@
 use jiff::Timestamp;
 use serde_json::{Map, Value};
 
-use crate::commands::render::{Format, promote_mulch, time_ago, xml_attr_escape, xml_escape};
+use crate::render::{Format, promote_mulch, time_ago, xml_attr_escape, xml_escape};
 
 /// One manifest row: a configured domain's unfiltered counts.
 #[derive(Clone, Debug)]
-pub(crate) struct ManifestDomain {
-    pub(crate) domain:       String,
-    pub(crate) count:        usize,
-    pub(crate) last_updated: Option<Timestamp>,
+pub struct ManifestDomain {
+    pub domain:       String,
+    pub count:        usize,
+    pub last_updated: Option<Timestamp>,
     /// First-seen type → count (`computeTypeCounts`).
-    pub(crate) type_counts:  Vec<(String, u64)>,
+    pub type_counts:  Vec<(String, u64)>,
 }
 
 /// The builtin order of [`format_type_counts`] (reference
@@ -82,7 +82,7 @@ fn assemble(before: &[&str], middle: &str, after: &[&str]) -> String {
 /// The full-mode envelope TABLE (format.ts): keyed by the same
 /// [`Format`] the section table reads, parsed once at the command
 /// edge — the last string dispatch of the family dies (mulch-1c32).
-pub(crate) fn prime_output(format: crate::commands::render::Format, sections: &[String]) -> String {
+pub fn prime_output(format: crate::render::Format, sections: &[String]) -> String {
     match format {
         Format::Xml => prime_output_xml(sections),
         Format::Plain => prime_output_plain(sections),
@@ -92,7 +92,7 @@ pub(crate) fn prime_output(format: crate::commands::render::Format, sections: &[
 }
 
 /// `formatPrimeOutputCompact`.
-pub(crate) fn prime_output_compact(sections: &[String]) -> String {
+pub fn prime_output_compact(sections: &[String]) -> String {
     let empty = "No expertise recorded yet. Use `ml add <domain>` to create a domain, then `ml record` to add records.";
     let middle = if sections.is_empty() {
         promote_mulch(empty)
@@ -125,7 +125,7 @@ pub(crate) fn prime_output_compact(sections: &[String]) -> String {
 }
 
 /// `formatPrimeOutput` (markdown, full details).
-pub(crate) fn prime_output_markdown(sections: &[String]) -> String {
+pub fn prime_output_markdown(sections: &[String]) -> String {
     let empty = "No expertise recorded yet. Use `ml add <domain>` to create a domain, then `ml record` to add records.";
     let middle = if sections.is_empty() {
         promote_mulch(empty)
@@ -232,7 +232,7 @@ pub(crate) fn prime_output_markdown(sections: &[String]) -> String {
 }
 
 /// `formatPrimeOutputXml`.
-pub(crate) fn prime_output_xml(sections: &[String]) -> String {
+pub fn prime_output_xml(sections: &[String]) -> String {
     let empty =
         "  <empty>No expertise recorded yet. Use ml add and ml record to get started.</empty>";
     let middle = if sections.is_empty() {
@@ -245,7 +245,7 @@ pub(crate) fn prime_output_xml(sections: &[String]) -> String {
 
 /// `formatPrimeOutputPlain`: the spawn-injection contract — domain
 /// sections only, no envelope.
-pub(crate) fn prime_output_plain(sections: &[String]) -> String {
+pub fn prime_output_plain(sections: &[String]) -> String {
     if sections.is_empty() {
         return promote_mulch(
             "No expertise recorded yet. Use `ml add <domain>` and `ml record` to get started.",
@@ -287,21 +287,21 @@ fn format_type_counts(counts: &[(String, u64)]) -> String {
 }
 
 /// `manifestStatusSuffix` — the governance thresholds.
-fn manifest_status_suffix(count: usize, governance: &mulch::Governance) -> String {
+fn manifest_status_suffix(count: usize, governance: &crate::Governance) -> String {
     let count = u64::try_from(count).unwrap_or(u64::MAX);
     match governance.tier(count) {
-        mulch::Tier::Hard => " ⚠ OVER HARD LIMIT — must decompose".into(),
-        mulch::Tier::Warn => " ⚠ consider splitting domain".into(),
-        mulch::Tier::Approaching => " — approaching limit".into(),
-        mulch::Tier::Ok => String::new(),
+        crate::Tier::Hard => " ⚠ OVER HARD LIMIT — must decompose".into(),
+        crate::Tier::Warn => " ⚠ consider splitting domain".into(),
+        crate::Tier::Approaching => " — approaching limit".into(),
+        crate::Tier::Ok => String::new(),
     }
 }
 
 /// `formatPrimeManifest` (markdown is the default family).
-pub(crate) fn manifest_output(
+pub fn manifest_output(
     domains: &[ManifestDomain],
-    governance: &mulch::Governance,
-    format: crate::commands::render::Format,
+    governance: &crate::Governance,
+    format: crate::render::Format,
     now: Timestamp,
 ) -> String {
     let mut lines: Vec<String> = match format {
@@ -427,7 +427,7 @@ pub(crate) fn manifest_output(
 /// domain name around it).
 fn manifest_tail(
     domain: &ManifestDomain,
-    governance: &mulch::Governance,
+    governance: &crate::Governance,
     now: Timestamp,
 ) -> String {
     let types = format_type_counts(&domain.type_counts);
@@ -445,10 +445,7 @@ fn manifest_tail(
 }
 
 /// `buildManifestPayload`: the `--manifest --json` document.
-pub(crate) fn manifest_payload(
-    domains: &[ManifestDomain],
-    governance: &mulch::Governance,
-) -> Value {
+pub fn manifest_payload(domains: &[ManifestDomain], governance: &crate::Governance) -> Value {
     let quick_reference: Vec<Value> = MANIFEST_QUICK_REF
         .iter()
         .map(|(command, description)| {
@@ -480,10 +477,10 @@ pub(crate) fn manifest_payload(
             row.insert("type_counts".into(), Value::Object(counts));
             let count = u64::try_from(domain.count).unwrap_or(u64::MAX);
             let status = match governance.tier(count) {
-                mulch::Tier::Hard => "over_hard_limit",
-                mulch::Tier::Warn => "over_warn_threshold",
-                mulch::Tier::Approaching => "approaching_limit",
-                mulch::Tier::Ok => "ok",
+                crate::Tier::Hard => "over_hard_limit",
+                crate::Tier::Warn => "over_warn_threshold",
+                crate::Tier::Approaching => "approaching_limit",
+                crate::Tier::Ok => "ok",
             };
             let mut health = Map::new();
             health.insert("status".into(), Value::String(status.into()));
@@ -513,7 +510,7 @@ pub(crate) struct ContractType {
 
 /// One per-domain rule row.
 pub(crate) struct ContractDomain {
-    pub(crate) domain:          String,
+    pub domain:                 String,
     pub(crate) allowed_types:   Vec<String>,
     pub(crate) required_fields: Vec<String>,
 }
@@ -537,8 +534,8 @@ const HOOK_EVENTS: [&str; 5] = [
 
 /// `buildProjectContract` over our config + registry.
 pub(crate) fn build_project_contract(
-    config: &mulch::Config,
-    registry: &mulch::Registry,
+    config: &crate::Config,
+    registry: &crate::Registry,
 ) -> ProjectContract {
     let raw_custom = config.custom_types_value();
     let extends_of = |name: &str| -> Option<String> {
@@ -636,10 +633,10 @@ impl ProjectContract {
 
 /// `formatProjectContract`: `None` when the project has no gates to
 /// surface.
-pub(crate) fn contract_block(
-    config: &mulch::Config,
-    registry: &mulch::Registry,
-    format: crate::commands::render::Format,
+pub fn contract_block(
+    config: &crate::Config,
+    registry: &crate::Registry,
+    format: crate::render::Format,
 ) -> Option<String> {
     let contract = build_project_contract(config, registry);
     if !contract.has_content() {
@@ -841,9 +838,9 @@ pub(crate) fn contract_block(
 /// skips the reminder for the same reason ours does (prime.ts:431:
 /// plain is the spawn-injection contract, embedders frame sessions
 /// themselves). Kept, not deleted.
-pub(crate) fn session_close(
-    format: crate::commands::render::Format,
-    config: Option<&mulch::SessionClose>,
+pub fn session_close(
+    format: crate::render::Format,
+    config: Option<&crate::SessionClose>,
 ) -> String {
     if let Some(custom) = config.and_then(|config| config.custom.as_deref())
         && !custom.is_empty()
@@ -862,7 +859,7 @@ pub(crate) fn session_close(
 }
 
 /// The `conditional` preset (the v0.10 default).
-fn conditional_session_close(format: crate::commands::render::Format) -> String {
+fn conditional_session_close(format: crate::render::Format) -> String {
     match format {
         Format::Xml => [
             "<session_close>",
@@ -907,7 +904,7 @@ fn conditional_session_close(format: crate::commands::render::Format) -> String 
 }
 
 /// The `minimal` preset.
-fn minimal_session_close(format: crate::commands::render::Format) -> String {
+fn minimal_session_close(format: crate::render::Format) -> String {
     match format {
         Format::Xml => [
             "<session_close>",
@@ -921,7 +918,7 @@ fn minimal_session_close(format: crate::commands::render::Format) -> String {
 }
 
 /// The `directive` preset.
-fn directive_session_close(format: crate::commands::render::Format) -> String {
+fn directive_session_close(format: crate::render::Format) -> String {
     match format {
         Format::Xml => [
             "<session_close>",
@@ -1010,7 +1007,7 @@ mod golden_tables {
     use jiff::Timestamp;
 
     use super::{ManifestDomain, contract_block, manifest_output, prime_output, session_close};
-    use crate::commands::render::Format;
+    use crate::render::Format;
 
     /// The golden tables (D2, mulch-3e3b): the pure text builders get
     /// unit coverage that does NOT need the reference binary on PATH
@@ -1035,7 +1032,7 @@ mod golden_tables {
         // head or vice versa), (b) compact growing its OWN manifest
         // family — the old `_`-arm law is Compact == Markdown here.
         let empty: Vec<ManifestDomain> = Vec::new();
-        let governance = mulch::Governance::reference_default();
+        let governance = crate::Governance::reference_default();
 
         let markdown = manifest_output(&empty, &governance, Format::Markdown, now());
         assert!(markdown.starts_with("# Project Expertise Manifest (via Mulch)\n"));
@@ -1064,7 +1061,7 @@ mod golden_tables {
     fn manifest_governance_suffix_follows_the_tier() {
         // Catches: the manifest status suffix drifting from the Tier
         // ladder (mulch-0337's four wordings — this is one of them).
-        let governance = mulch::Governance {
+        let governance = crate::Governance {
             max_entries:  1,
             warn_entries: 5,
             hard_limit:   10,
@@ -1083,8 +1080,8 @@ mod golden_tables {
         // Catches: (a) a config with nothing to surface rendering an
         // empty block instead of None, (b) a family mix-up.
         let plain_config =
-            mulch::Config::parse("version: '1'\ndomains:\n  dev: {}\n").expect("config");
-        let registry = mulch::Registry::from_config(&plain_config).expect("registry");
+            crate::Config::parse("version: '1'\ndomains:\n  dev: {}\n").expect("config");
+        let registry = crate::Registry::from_config(&plain_config).expect("registry");
         for format in [
             Format::Markdown,
             Format::Compact,
@@ -1097,11 +1094,11 @@ mod golden_tables {
             );
         }
 
-        let gated = mulch::Config::parse(
+        let gated = crate::Config::parse(
             "version: '1'\ndomains:\n  dev: {}\ncustom_types:\n  hypo:\n    required: [a]\n    dedup_key: a\n    summary: \"{a}\"\n",
         )
         .expect("config");
-        let registry = mulch::Registry::from_config(&gated).expect("registry");
+        let registry = crate::Registry::from_config(&gated).expect("registry");
         let xml = contract_block(&gated, &registry, Format::Xml).expect("gated -> Some");
         assert!(xml.starts_with("<contract>\n"));
         assert!(xml.trim_end().ends_with("</contract>"));
@@ -1117,7 +1114,7 @@ mod golden_tables {
         // Catches: (a) the style table drifting (none/minimal/custom),
         // (b) a format mix-up inside the presets, (c) the promote law
         // (self-referential commands name THIS binary).
-        let none = mulch::SessionClose {
+        let none = crate::SessionClose {
             style:  Some("none".into()),
             custom: None,
         };
@@ -1139,14 +1136,14 @@ mod golden_tables {
             "plain preset reachable when called directly: {plain}"
         );
 
-        let minimal = mulch::SessionClose {
+        let minimal = crate::SessionClose {
             style:  Some("minimal".into()),
             custom: None,
         };
         let xml = session_close(Format::Xml, Some(&minimal));
         assert!(xml.starts_with("<session_close>"), "{xml}");
 
-        let custom = mulch::SessionClose {
+        let custom = crate::SessionClose {
             style:  None,
             custom: Some("goodbye from the config".into()),
         };

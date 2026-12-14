@@ -147,7 +147,7 @@ fn plain_row(store: &mulch::StoreFiles, entry: &RankedRecord) -> Result<String, 
             .unwrap_or_default()
     );
     let summary = summary(store, &entry.record)?;
-    let summary = crate::commands::failure::summary_text(summary.as_ref());
+    let summary = mulch::summary_text(summary.as_ref());
     Ok(format!(
         "  {id}{score:<6}{:<14}{record_type:<14}{summary}",
         entry.domain,

@@ -131,7 +131,7 @@ pub(crate) fn run(
         // Plain mode streams row by row: rows before a failing summary
         // HAVE printed when the error surfaces (probed).
         let summary = summary(&store, &entry.record)?;
-        let summary = summary_text(summary.as_ref());
+        let summary = mulch::summary_text(summary.as_ref());
         print_line(
             false,
             &plain_row(&entry.domain, &entry.record, &age, &summary),
@@ -231,11 +231,6 @@ fn summary(store: &mulch::StoreFiles, record: &Value) -> Result<Option<Value>, F
 }
 
 /// The plain-row view of a raw summary value: `undefined` for the
-/// JSON-omitted case, `String(value)` for everything else.
-fn summary_text(summary: Option<&Value>) -> String {
-    summary.map_or_else(|| "undefined".into(), mulch::value_text)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

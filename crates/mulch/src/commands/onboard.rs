@@ -38,10 +38,10 @@
 
 use std::path::{Path, PathBuf};
 
+use mulch::render::promote_mulch;
 use serde_json::{Map, json};
 
 use crate::cli::{GlobalOpts, OnboardArgs};
-use crate::commands::render::promote_mulch;
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
 /// The marker pair wrapping every managed snippet (markers.ts:1-2).

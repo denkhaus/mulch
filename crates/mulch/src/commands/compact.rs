@@ -935,7 +935,7 @@ fn print_block(text: &str) {
 fn preview_lines(records: &[CandLine], indent: &str) -> Vec<String> {
     let mut lines = Vec::new();
     for line in records.iter().take(3) {
-        let summary = crate::commands::failure::summary_text(line.summary.as_ref());
+        let summary = mulch::summary_text(line.summary.as_ref());
         match &line.id {
             Some(id) => lines.push(format!("{indent}{id}: {summary}")),
             None => lines.push(format!("{indent}(no id): {summary}")),

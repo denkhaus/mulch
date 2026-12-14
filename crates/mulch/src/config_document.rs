@@ -8,9 +8,11 @@
 //!
 //! The schema fixture (23144 bytes, probed from the reference's
 //! `ml config schema`) ships once here; every walk over it parses
-//! this same capture. Error Strings carry the probe-pinned reference
-//! wordings — they are the format contract's renderings, rendered
-//! verbatim by the channel.
+//! this same capture. The lib owns the VERDICTS (ConfigReadError,
+//! SchemaError); the channel owns the SENTENCES — the error-wording
+//! renderers live in the config command since mulch-da4e (ADR-0008:
+//! wordings are behavioral flavor, free to diverge; the contract is
+//! the store format).
 
 use std::path::Path;
 

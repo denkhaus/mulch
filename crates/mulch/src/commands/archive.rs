@@ -196,7 +196,7 @@ pub(super) fn run(
                 text,
                 "{verb} {}{rid} from {domain} ({stamped_reason}): {}",
                 line.record_type(),
-                crate::commands::failure::summary_text(
+                mulch::summary_text(
                     mulch::record_summary_value(store.registry(), &line.record)
                         .ok()
                         .flatten()

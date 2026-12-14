@@ -26,6 +26,8 @@ mod error;
 pub mod git_context;
 pub mod hooks;
 mod ids;
+pub mod prime_format;
+pub mod render;
 
 pub mod jsval;
 pub mod lock;
@@ -71,6 +73,13 @@ pub use schema::CLASSIFICATIONS;
 pub use scoring::{apply_confirmation_boost, confirmation_score};
 pub use store_files::{StoreFiles, StoreLocation, TransactionError, atomic_write};
 pub use time::{date_ms, js_date_ms, now_ms, parse_js_date, time_ago, time_ago_ts, timestamp_ms};
+
+/// The summary's raw-value law for user-visible surfaces: `None`
+/// renders `undefined` like a JS template literal, non-strings pass
+/// through `value_text` verbatim (mulch-f06a).
+pub fn summary_text(raw: Option<&serde_json::Value>) -> String {
+    raw.map_or_else(|| "undefined".into(), value_text)
+}
 pub use upsert::{
     OutcomeEntry, UpsertPlan, assign_missing_id, ensure_write_id, find_duplicate, merge_outcomes,
     upsert_plan, write_records,

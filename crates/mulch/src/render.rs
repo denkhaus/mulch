@@ -11,11 +11,6 @@
 //! reference bytes (ml 0.10.7, 2026-10-13) until the differential
 //! battery covers the commands end to end.
 
-#![allow(
-    dead_code,
-    reason = "16da prep (mulch-8ba4): the seam lands ahead of its               consumers; the battery goes differential when               query/prime/search land"
-)]
-
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -95,15 +90,15 @@ fn builtin_render(name: &str) -> Option<&'static TypeRender> {
 
 /// The render row for a record type over the MERGED registry: the
 /// six builtins keep their specialized hooks, customs render through
-/// the generic hooks built from their [`mulch::Row`] (registry/custom.ts).
+/// the generic hooks built from their [`crate::Row`] (registry/custom.ts).
 /// `None` for unregistered types — families skip those like the
 /// reference's `registry.get` miss.
 enum RenderRow<'a> {
     Builtin(&'static TypeRender),
-    Custom(&'a mulch::Row),
+    Custom(&'a crate::Row),
 }
 
-fn render_row<'a>(registry: &'a mulch::Registry, record_type: &str) -> Option<RenderRow<'a>> {
+fn render_row<'a>(registry: &'a crate::Registry, record_type: &str) -> Option<RenderRow<'a>> {
     let row = registry.row(record_type)?;
     Some(builtin_render(record_type).map_or(RenderRow::Custom(row), RenderRow::Builtin))
 }
@@ -111,11 +106,7 @@ fn render_row<'a>(registry: &'a mulch::Registry, record_type: &str) -> Option<Re
 /// `estimateRecordText`: the per-record compact line the token
 /// budget estimates over; unregistered types (reachable only under
 /// `--allow-unknown-types`) render as `[<type>]`.
-pub(crate) fn estimate_record_text(
-    registry: &mulch::Registry,
-    record: &Value,
-    now: Timestamp,
-) -> String {
+pub fn estimate_record_text(registry: &crate::Registry, record: &Value, now: Timestamp) -> String {
     let record_type = record
         .get("type")
         .and_then(Value::as_str)
@@ -136,7 +127,7 @@ pub(crate) fn estimate_record_text(
 /// bucket boundaries included — pinned in
 /// `time_ago_boundaries_match_the_lib_law`).
 pub(crate) fn time_ago(then: Timestamp, now: Timestamp) -> String {
-    mulch::time_ago_ts(then, now)
+    crate::time_ago_ts(then, now)
 }
 
 /// `formatEvidence`: the commit/date/issue/file bracket (the other
@@ -149,7 +140,7 @@ fn evidence_suffix(record: &Value) -> String {
     for key in ["commit", "date", "issue", "file"] {
         // JS truthiness gates each member (an empty value renders
         // nothing — `if (evidence.commit)`)
-        if let Some(value) = mulch::truthy_str(evidence.get(key).and_then(Value::as_str)) {
+        if let Some(value) = crate::truthy_str(evidence.get(key).and_then(Value::as_str)) {
             parts.push(format!("{key}: {value}"));
         }
     }
@@ -262,7 +253,7 @@ fn classification_age(record: &Value, now: Timestamp) -> String {
     format!(
         "{} {}",
         classification,
-        mulch::time_ago(mulch::date_ms(record), mulch::timestamp_ms(now))
+        crate::time_ago(crate::date_ms(record), crate::timestamp_ms(now))
     )
 }
 
@@ -273,10 +264,10 @@ fn compact_meta(record: &Value, now: Timestamp) -> String {
         parts.push(id.into());
     }
     parts.push(classification_age(record, now));
-    let score = mulch::confirmation_score(record);
+    let score = crate::confirmation_score(record);
     if score > 0.0 {
         // Number.isInteger ? ★N : ★N.toFixed(1) — a DISPLAY decision,
-        // not a Value build, so the fract check stays (mulch::js_number
+        // not a Value build, so the fract check stays (crate::js_number
         // is for the latter); scores are always integral or
         // half-integral, so one decimal is exact
         #[expect(
@@ -322,7 +313,7 @@ pub(crate) fn xml_attr_escape(text: &str) -> String {
 /// search, query and prime each carried their own copy of the table,
 /// and the copies had already drifted over `full`/annotations).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Format {
+pub enum Format {
     /// The default family (`format_domain_expertise`, full records).
     Markdown,
     Compact,
@@ -333,7 +324,7 @@ pub(crate) enum Format {
 impl Format {
     /// The reference's switch law: an unknown `--format` value falls
     /// back to the markdown family (the old tables' `_` arm).
-    pub(crate) fn parse(raw: &str) -> Self {
+    pub fn parse(raw: &str) -> Self {
         match raw {
             "compact" => Format::Compact,
             "xml" => Format::Xml,
@@ -348,9 +339,9 @@ impl Format {
 /// `annotations` and `full` are the two axes callers differ on:
 /// search/query pass `None`/`false`, prime passes its surface
 /// annotations and `--full || --verbose`.
-pub(crate) fn render_section(
+pub fn render_section(
     format: Format,
-    registry: &mulch::Registry,
+    registry: &crate::Registry,
     domain: &str,
     records: &[Value],
     last_updated: Option<Timestamp>,
@@ -386,7 +377,7 @@ pub(crate) fn render_section(
 }
 
 pub(crate) fn format_domain_expertise(
-    registry: &mulch::Registry,
+    registry: &crate::Registry,
     domain: &str,
     records: &[Value],
     last_updated: Option<Timestamp>,
@@ -422,7 +413,7 @@ pub(crate) fn format_domain_expertise(
 /// `formatDomainExpertiseCompact`: the header plus one bullet per
 /// record in STORE order (registry miss → skip).
 pub(crate) fn format_domain_expertise_compact(
-    registry: &mulch::Registry,
+    registry: &crate::Registry,
     domain: &str,
     records: &[Value],
     last_updated: Option<Timestamp>,
@@ -455,7 +446,7 @@ pub(crate) fn format_domain_expertise_compact(
 
 /// `formatDomainExpertiseXml`.
 pub(crate) fn format_domain_expertise_xml(
-    registry: &mulch::Registry,
+    registry: &crate::Registry,
     domain: &str,
     records: &[Value],
     last_updated: Option<Timestamp>,
@@ -512,7 +503,7 @@ pub(crate) fn format_domain_expertise_xml(
 /// `formatDomainExpertisePlain`: `[domain] N records` plus per-type
 /// sections (registry order), trailing blanks trimmed.
 pub(crate) fn format_domain_expertise_plain(
-    registry: &mulch::Registry,
+    registry: &crate::Registry,
     domain: &str,
     records: &[Value],
     last_updated: Option<Timestamp>,
@@ -668,7 +659,7 @@ fn xml_common_elements(record: &Value) -> Vec<String> {
 /// THIS binary: `ml <cmd>` becomes `mulch <cmd>` wherever the word
 /// `ml` (word-bounded) introduces one of the command names. Prime's
 /// workflow text bodies run through this one law before rendering.
-pub(crate) fn promote_mulch(text: &str) -> String {
+pub fn promote_mulch(text: &str) -> String {
     const COMMANDS: [&str; 27] = [
         "init",
         "add",
@@ -843,7 +834,7 @@ fn markdown_guides(records: &[Value], full: bool) -> String {
 fn compact_convention(record: &Value, now: Timestamp) -> String {
     format!(
         "- [convention] {}{}{}{}",
-        mulch::js_truncate(&str_field(record, "content"), 100),
+        crate::js_truncate(&str_field(record, "content"), 100),
         compact_meta(record, now),
         outcome_suffix(record),
         links_suffix(record)
@@ -854,7 +845,7 @@ fn compact_pattern(record: &Value, now: Timestamp) -> String {
     format!(
         "- [pattern] {}: {}{}{}{}",
         str_field(record, "name"),
-        mulch::js_truncate(&str_field(record, "description"), 100),
+        crate::js_truncate(&str_field(record, "description"), 100),
         files_paren(record),
         compact_meta(record, now),
         outcome_suffix(record) + &links_suffix(record)
@@ -864,8 +855,8 @@ fn compact_pattern(record: &Value, now: Timestamp) -> String {
 fn compact_failure(record: &Value, now: Timestamp) -> String {
     format!(
         "- [failure] {} → {}{}{}{}",
-        mulch::js_truncate(&str_field(record, "description"), 100),
-        mulch::js_truncate(&str_field(record, "resolution"), 100),
+        crate::js_truncate(&str_field(record, "description"), 100),
+        crate::js_truncate(&str_field(record, "resolution"), 100),
         compact_meta(record, now),
         outcome_suffix(record),
         links_suffix(record)
@@ -876,7 +867,7 @@ fn compact_decision(record: &Value, now: Timestamp) -> String {
     format!(
         "- [decision] {}: {}{}{}{}",
         str_field(record, "title"),
-        mulch::js_truncate(&str_field(record, "rationale"), 100),
+        crate::js_truncate(&str_field(record, "rationale"), 100),
         compact_meta(record, now),
         outcome_suffix(record),
         links_suffix(record)
@@ -888,7 +879,7 @@ fn compact_reference(record: &Value, now: Timestamp) -> String {
     let ref_files = if files.is_empty() {
         format!(
             ": {}",
-            mulch::js_truncate(&str_field(record, "description"), 100)
+            crate::js_truncate(&str_field(record, "description"), 100)
         )
     } else {
         format!(": {files}")
@@ -906,7 +897,7 @@ fn compact_guide(record: &Value, now: Timestamp) -> String {
     format!(
         "- [guide] {}: {}{}{}{}",
         str_field(record, "name"),
-        mulch::js_truncate(&str_field(record, "description"), 100),
+        crate::js_truncate(&str_field(record, "description"), 100),
         compact_meta(record, now),
         outcome_suffix(record),
         links_suffix(record)
@@ -1096,8 +1087,8 @@ fn plain_guides(records: &[Value]) -> Vec<String> {
 /// never appear in the detail), files parens after the detail, then
 /// the shared meta suffix.
 fn markdown_custom(
-    registry: &mulch::Registry,
-    row: &mulch::Row,
+    registry: &crate::Registry,
+    row: &crate::Row,
     records: &[Value],
     full: bool,
 ) -> String {
@@ -1122,7 +1113,7 @@ fn markdown_custom(
             if value.is_null() || value.as_str() == Some("") {
                 continue;
             }
-            detail.push(format!("{field}: {}", mulch::value_text(value)));
+            detail.push(format!("{field}: {}", crate::value_text(value)));
         }
         if !detail.is_empty() {
             let _ = write!(line, " — {}", detail.join("; "));
@@ -1145,10 +1136,12 @@ fn markdown_custom(
 /// summary field, non-strings coerced. The truncating laws' throws
 /// keep the string view (the reference crashes there; accepted
 /// divergence).
-fn summary_coerced(registry: &mulch::Registry, record: &Value) -> String {
-    match mulch::record_summary_value(registry, record) {
-        Ok(raw) => crate::commands::failure::summary_text(raw.as_ref()),
-        Err(_) => mulch::record_summary(registry, record),
+fn summary_coerced(registry: &crate::Registry, record: &Value) -> String {
+    match crate::record_summary_value(registry, record) {
+        Ok(raw) => raw
+            .as_ref()
+            .map_or_else(|| "undefined".into(), crate::value_text),
+        Err(_) => crate::record_summary(registry, record),
     }
 }
 
@@ -1156,14 +1149,14 @@ fn summary_coerced(registry: &mulch::Registry, record: &Value) -> String {
 /// files parens + the shared meta/outcome/links suffixes (TWO paren
 /// groups when files exist).
 fn compact_custom(
-    registry: &mulch::Registry,
-    row: &mulch::Row,
+    registry: &crate::Registry,
+    row: &crate::Row,
     record: &Value,
     now: Timestamp,
 ) -> String {
     // customs: truncate(getRecordSummary(custom), 100) — the
     // compiled template, NOT the raw field
-    let summary = mulch::js_truncate(&summary_coerced(registry, record), 100);
+    let summary = crate::js_truncate(&summary_coerced(registry, record), 100);
     let files = row
         .files_array
         .as_deref()
@@ -1184,7 +1177,7 @@ fn compact_custom(
 /// (payload-then-optional order, files included): arrays join
 /// `", "`, only null/absent skip — `""` and `[]` render EMPTY
 /// elements (probe bytes; markdown skips both).
-fn xml_custom_lines(row: &mulch::Row, record: &Value) -> Vec<String> {
+fn xml_custom_lines(row: &crate::Row, record: &Value) -> Vec<String> {
     let mut lines = Vec::new();
     for field in row.payload.iter().chain(row.optional.iter()) {
         let Some(value) = record.get(field) else {
@@ -1193,14 +1186,14 @@ fn xml_custom_lines(row: &mulch::Row, record: &Value) -> Vec<String> {
         if let Value::Array(items) = value {
             let joined = items
                 .iter()
-                .map(|item| xml_escape(&mulch::value_text(item)))
+                .map(|item| xml_escape(&crate::value_text(item)))
                 .collect::<Vec<_>>()
                 .join(", ");
             lines.push(format!("    <{field}>{joined}</{field}>"));
         } else if !value.is_null() {
             lines.push(format!(
                 "    <{field}>{}</{field}>",
-                xml_escape(&mulch::value_text(value))
+                xml_escape(&crate::value_text(value))
             ));
         }
     }
@@ -1216,12 +1209,12 @@ fn xml_custom_lines(row: &mulch::Row, record: &Value) -> Vec<String> {
 /// until the 16da differential pins the crafted-store edges).
 /// The JS template-literal coercion of a field read (mulch-f06a):
 /// a missing field renders `undefined`, non-strings coerce through
-/// [`mulch::value_text`] (probe: `name: 42` renders `42`, a missing
+/// [`crate::value_text`] (probe: `name: 42` renders `42`, a missing
 /// name renders `undefined` in plain, compact, and markdown).
 fn str_field(record: &Value, field: &str) -> String {
     record
         .get(field)
-        .map_or_else(|| "undefined".into(), mulch::value_text)
+        .map_or_else(|| "undefined".into(), crate::value_text)
 }
 
 /// The comma-joined files list ("" when none).
@@ -1293,8 +1286,8 @@ mod render_gold_tests {
         "2026-10-13T15:19:55.000Z".parse().expect("capture now")
     }
 
-    fn builtins() -> mulch::Registry {
-        mulch::Registry::builtins()
+    fn builtins() -> crate::Registry {
+        crate::Registry::builtins()
     }
 
     /// Golden pins: live reference bytes (ml 0.10.7, 2026-10-13) for
@@ -1493,7 +1486,7 @@ mod render_gold_tests {
     /// the generic hooks instead — the reference's switch shape).
     #[test]
     fn builtin_render_covers_exactly_the_builtins() {
-        for spec in mulch::REGISTRY {
+        for spec in crate::REGISTRY {
             assert!(
                 builtin_render(spec.name).is_some(),
                 "no builtin row for {}",
@@ -1535,9 +1528,9 @@ custom_types:
 "#
     }
 
-    fn custom_registry() -> mulch::Registry {
-        let config = mulch::Config::parse(custom_config()).expect("config parses");
-        mulch::Registry::from_config(&config).expect("custom types validate")
+    fn custom_registry() -> crate::Registry {
+        let config = crate::Config::parse(custom_config()).expect("config parses");
+        crate::Registry::from_config(&config).expect("custom types validate")
     }
 
     fn custom_records() -> Vec<Value> {

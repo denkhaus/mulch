@@ -81,13 +81,12 @@ pub(super) fn run(opts: &GlobalOpts, args: &QueryArgs) -> Result<(), Failure> {
         print_json(&success_envelope("query", fields), false);
     } else {
         let now = Timestamp::now();
-        let format =
-            crate::commands::render::Format::parse(opts.format.as_deref().unwrap_or("markdown"));
+        let format = mulch::render::Format::parse(opts.format.as_deref().unwrap_or("markdown"));
         let mut sections = Vec::new();
         for domain in &domains {
             let records = filtered_records(&store, domain, &filter, opts, args.sort_by_score)?;
             let last_updated = crate::commands::store::view_modified_ts("query", &store, domain)?;
-            sections.push(crate::commands::render::render_section(
+            sections.push(mulch::render::render_section(
                 format,
                 store.registry(),
                 domain,
