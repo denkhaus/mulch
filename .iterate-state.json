@@ -1,17 +1,11 @@
 {
-  "sprints_completed": 60,
-  "sprints_reflected": 60,
+  "sprints_completed": 61,
+  "sprints_reflected": 61,
   "last_arch_review_at_sprint": 60,
   "last_reflection": "2026-12-14",
-  "last_code_review_at_sprint": 60,
+  "last_code_review_at_sprint": 61,
   "last_rust_security_review_at_sprint": 60,
   "sprints": [
-    {
-      "sprint": 51,
-      "notes": [
-        "sprint 51 closed 2026-10-26 (b0f7 + 5708 + 4e95; 3 closed, 2 filed: 7112 read-view merge, then gate filings): b0f7 = ADR-0006, the port's FIRST format extension - domain_aliases block (reference ignores it, probed twice), validated at open (5 rejection kinds), resolve_domain transitive, resolution at every addressing entry (ensure_domain seam returns the canonical; move gains the canonical same-guard; record redirects writes; domain_set family + compact resolve). Strictly additive; read-view merge deferred WITH reason (line addressing) and filed as 7112 AFTER the review caught the claimed-but-missing seed (the verity clause earning its keep again). 3 unit tables + 5 ungated batteries. 5708: parse-tail = runtime vocabulary (Bun vs Node differ) - deviation bullet + normalizer + a REAL garbage-stdout battery (review gap folded). 4e95 CLOSED ON EVIDENCE: e138241 pushed by the owner's OWN account (parallel session); rulesets active, bypass null (verified via gh api). ARCH GATE at 51 (report http://localhost:8790/): the cycle's seams all landed where the ADRs put them; TOP finding E2 is a LATENT BUG - add/delete-domain/doctor --fix can write configs the store refuses to open (doctor adopting alias-named files bricks the exact stores ADR-0006 targets) -> mulch-8deb (E2+E5, High); E1 one resolve_domain_set table (5 ritual bodies + compact's private arm; prime resolves twice + swallows) -> mulch-8452 (unlocks 7112 as one-place); E3 status's JS-coercion laws to the lib (D2's unfinished half) -> mulch-d5c3; E4 two-open ritual -> mulch-73b5; E7 noted not filed. Closed-backlog close-notes verified against the tree (all match). Gates: 499/499 (ledger 489->499), clippy/fmt clean, doc 0, qualitygate GREEN. NEXT: sprint 52 = mulch-8deb (the correctness bug first) + riders (8452 if it fits; d5c3); next arch gate at 54."
-      ]
-    },
     {
       "sprint": 52,
       "notes": [
@@ -64,6 +58,12 @@
       "sprint": 60,
       "notes": [
         "sprint 60 closed 2026-12-14 (1a64 + 76c5 + the two cadence gates; 2 closed + 4da8 wontfix per user, 2 filed ebd7/ad74; review PASS/PASS-with-findings, folds 331b15f): RIDERS FIRST - 1a64 closed ON EVIDENCE (zero allow(dead_code) left in src; the sweep happened inside the later collapses), 76c5 folded the five duplicated git-fixture helpers into support.rs (run_git x3 -> one String-returning helper with the shared fixed date, git_repo x2 -> one (tag, config, domains); the date unification proved byte-safe, 323 battery tests green). RUST-SECURITY PASS (second, boundary 55->60): cargo audit found the YANKED serde trio (1.0.229) and TWO REAL serde_json advisories (RUSTSEC-2026-0659 + RawValue-skip) - cleared by lockfile-only bumps (serde trio 1.0.230, serde_json 1.0.157 + new transitive foldhash), battery stayed green so the parse-wording pins survived; dependency churn sprints 56-59 ZERO manifests; remaining finding = the pre-tracked d4ae; outcome recorded (dev-loop rust-security-pass-60). ARCH GATE @60 (explorer over the 58/59 cycle, report localhost:8795): ONE STRONG filed - ebd7 the effective-config-document seam (read_effective's private ajv + re-hardcoded defaults vs Config::to_yaml: two owners, divergent shapes; completes ADR-0004; halves d4ae's blast radius; anchor_validity typed-accessor rider in the description); WORTH-EXPLORING ad74 filed (store_files FILE split - mod.rs + archive.rs, one impl, never split the TYPE); candidate 2 (rust-toolchain.toml) went STRAIGHT TO WORK on user decision: the file landed, seven literal heads reduced to one owner, ci/publish/release dropped their dtolnay inputs, qualitygate/bootstrap/fmt-check ride `rustup run $pin` parsed FROM the file - the reviewer found the session env RUSTUP_TOOLCHAIN=1.100.1 shadowing the file (rustup precedence env > file) and the routing neutralized it (gate green under the hostile env, verified); candidate 5 (jsonl walk dedup) parked below the filing bar, in this note. 4da8 closed wontfix per user (the develop line it served no longer exists). Ledger 674 neutral. Gates GREEN incl. one hostile-env proof. NEXT: sprint 61 = ebd7 (the config-document seam, the Strong) with the anchor_validity rider; d4ae after it (halved surface); 973e/f43b/5525 in the gate's rated order; rust-security next at 65, arch gate at 63."
+      ]
+    },
+    {
+      "sprint": 61,
+      "notes": [
+        "sprint 61 closed 2026-12-14 (ebd7; 1 closed, 0 filed; review APPROVE/APPROVE, folds in-commit): THE CONFIG-DOCUMENT SEAM - the @60 gate's Strong candidate. config_document.rs (lib, 843 ln) now owns the pipeline the config command only rendered: the pinned schema fixture (23144 bytes, probed once), read_effective + defaults backfill, the ajv-lite validator family, the set/unset path walks, the yaml-to-json number laws - pub surface per the embedder posture; String errors kept DELIBERATELY (the rendered wording IS the pinned contract; ConfigReadError typed + SchemaError/render_schema_error for structure - the reviewer judged it defensible against the style guide). commands/config.rs 1282 -> 231 lines (flags/store-gate/lock/wordings); the stale 176f dead_code allow died. RIDER: decay.anchor_validity folded into config.rs (typed accessor anchor_validity_block(), free validate_anchor_validity/resolve_anchor_params, AnchorValidityParams, pub consts 0.5/7.0); prune lost its private restatements, keeps rendering; its two wording tables moved into config.rs tests. Behavior BYTE-IDENTICAL (config battery pins hold untouched), tables moved whole with their law, ledger neutral 674. Folds: SchemaStep privatized (pub type with no pub producer), render_read_error's dead in-lock flag dropped. Fold friction worth remembering: the first extraction attempt brace-scanned through doc-comment braces and mangled blocks - the line-anchor range cut (start markers + col-0 '}' ends) is the reliable shape for moving rust blocks between modules. UNLOCKS: d4ae (serde_yaml migration) now has ONE pipeline surface; config mutation is embeddable. NEXT: sprint 62 = d4ae (the migration, main line) or 973e (Failure-channel collapse, HIGH per the gate's rating) - pick at orient; arch gate at 63, rust-security at 65."
       ]
     }
   ],
