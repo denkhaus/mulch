@@ -554,22 +554,30 @@ fn prime_dry_run_pins_the_shapes() {
 /// confirmation prints unless quiet, json stays silent.
 #[test]
 fn prime_export_law() {
+    // A machine-independent temp path: the session-specific
+    // /tmp/opencode broke the CI runner (mulch-d5c1's release push
+    // caught it — the required gate check had been bypassed before).
+    let path = std::env::temp_dir()
+        .join(format!("mulch-prime-export-pin-{}.md", std::process::id()))
+        .to_string_lossy()
+        .into_owned();
     let ours = prime_store("export");
-    let path = "/tmp/opencode/prime-export-pin.md";
     let console = run_in(&ours.0, Path::new(mulch_bin()), &["prime", "--all"]);
     let our = run_in(&ours.0, Path::new(mulch_bin()), &[
-        "prime", "--all", "--export", path,
+        "prime", "--all", "--export", &path,
     ]);
     assert_eq!(our.code, 0, "{}", our.stderr);
     assert_eq!(our.stdout, format!("✓ Exported to {path}\n"));
-    let file = std::fs::read_to_string(path).expect("export file");
+    let file = std::fs::read_to_string(&path).expect("export file");
     assert_eq!(file, console.stdout);
+    std::fs::remove_file(&path).ok();
 
     let ours = prime_store("export-q");
     let our = run_in(&ours.0, Path::new(mulch_bin()), &[
-        "prime", "--all", "--export", path, "--quiet",
+        "prime", "--all", "--export", &path, "--quiet",
     ]);
     assert_eq!(our.stdout, "");
+    std::fs::remove_file(&path).ok();
 }
 
 /// The project-contract block: custom types, disabled types,
