@@ -10,16 +10,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - id: rust_pin
+        run: echo "toolchain=$(sed -n 's/channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ steps.rust_pin.outputs.toolchain }}
           components: clippy, rustfmt
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
       # No reference provisioning (ADR-0008): the behavior battery
       # runs our binary only — the suite is self-contained.
-      # The toolchain comes from rust-toolchain.toml (the one owner):
-      # no toolchain input here, the action resolves the file.
+      # The toolchain is DERIVED from rust-toolchain.toml (the one
+      # owner) — the action requires an explicit input and does not
+      # read the file (the sprint-66 assumption was wrong).
       - run: cargo fmt --check --all
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo nextest run --workspace

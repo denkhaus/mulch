@@ -13,8 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - id: rust_pin
+        run: echo "toolchain=$(sed -n 's/channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@master
-        # The toolchain comes from rust-toolchain.toml (the one owner).
+        with:
+          toolchain: ${{ steps.rust_pin.outputs.toolchain }}
+        # The pin is DERIVED from rust-toolchain.toml (the one owner):
+        # the action requires an explicit input and does not read the
+        # file (the sprint-66 assumption was wrong — CI incident).
       - name: Tag matches workspace version (strict)
         run: |
           tag_version="${GITHUB_REF_NAME#v}"
