@@ -20,7 +20,10 @@ pre-commit:
         lint-nu:
             run: mise exec -- nu scripts/lint-nu.nu
         fmt:
-            run: cargo +nightly-2026-09-22 fmt --check --all
+            # scripts/fmt-check.nu parses the pin from
+            # rust-toolchain.toml and rides `rustup run` — a session
+            # RUSTUP_TOOLCHAIN env cannot shadow the file.
+            run: mise exec -- nu scripts/fmt-check.nu
 pre-push:
     commands:
         qualitygate:

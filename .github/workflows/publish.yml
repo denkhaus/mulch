@@ -14,8 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: nightly-2026-09-22
+        # The toolchain comes from rust-toolchain.toml (the one owner).
       - name: Tag matches workspace version (strict)
         run: |
           tag_version="${GITHUB_REF_NAME#v}"

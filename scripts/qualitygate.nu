@@ -58,14 +58,24 @@ def touched-crates [base: string] {
     $crates
 }
 
-# Toolchain pin (AGENTS.md): rustfmt/clippy results depend on the compiler
-# version — the repo pins nightly-2026-09-22. Explicit pin keeps the gate
-# identical on the host, where the default is stable.
-const PINNED_TOOLCHAIN = "nightly-2026-09-22"
+# The rust toolchain is rustup-owned: rust-toolchain.toml is the ONE
+# owner of the pin, and every cargo call here rides `rustup run $pin`
+# (parsed from the file) so a session-level RUSTUP_TOOLCHAIN env can
+# never shadow the pin — rustup precedence is env > file.
 
-def check-fmt [] {
+# The pin, parsed from its one owner; fails loud when absent.
+def toolchain-pin [] {
+    let file = 'rust-toolchain.toml'
+    if not ($file | path exists) {
+        print 'gate FAIL: rust-toolchain.toml missing — the toolchain pin has no owner'
+        exit 1
+    }
+    open $file | get toolchain.channel
+}
+
+def check-fmt [pin: string] {
     print "== cargo fmt --check --all =="
-    let res = (do { ^cargo $'+($PINNED_TOOLCHAIN)' fmt --check --all } | complete)
+    let res = (do { ^rustup run $pin cargo fmt --check --all } | complete)
     if $res.exit_code != 0 {
         print ($res.stdout | str trim -r -c "\n")
         print ($res.stderr | str trim -r -c "\n")
@@ -92,14 +102,14 @@ def check-loop-assets [] {
     true
 }
 
-def check-clippy [crates: list<string>] {
+def check-clippy [pin: string, crates: list<string>] {
     if ($crates | is-empty) { return true }
     # '-p' and the crate name MUST be separate argv elements: a single
     # "-p crate" string gets word-split by nu's external spread, handing
     # cargo a package name with a leading space.
     let pkgs = ($crates | each {|c| ['-p' $c] } | flatten)
     print $"== cargo clippy ($crates | str join ', ') -D warnings =="
-    let res = (do { ^cargo $'+($PINNED_TOOLCHAIN)' clippy ...$pkgs --all-targets -- -D warnings } | complete)
+    let res = (do { ^rustup run $pin cargo clippy ...$pkgs --all-targets -- -D warnings } | complete)
     if $res.exit_code != 0 {
         print ($res.stdout | str trim -r -c "\n" | lines | last 30)
         print ($res.stderr | str trim -r -c "\n")
@@ -109,11 +119,11 @@ def check-clippy [crates: list<string>] {
     true
 }
 
-def check-tests [crates: list<string>] {
+def check-tests [pin: string, crates: list<string>] {
     if ($crates | is-empty) { return true }
     let pkgs = ($crates | each {|c| ['-p' $c] } | flatten)
     print $"== cargo nextest ($crates | str join ', ') — retries ($NEXTEST_RETRIES) =="
-    let res = (do { ^cargo nextest run ...$pkgs --no-fail-fast --retries $NEXTEST_RETRIES } | complete)
+    let res = (do { ^rustup run $pin cargo nextest run ...$pkgs --no-fail-fast --retries $NEXTEST_RETRIES } | complete)
     if $res.exit_code != 0 {
         print ($res.stdout | str trim -r -c "\n" | lines | where {|l| ($l | str contains 'FAIL') or ($l | str contains 'Summary')} | last 20)
         print ($res.stderr | str trim -r -c "\n")
@@ -125,9 +135,9 @@ def check-tests [crates: list<string>] {
 
 # Workspace-wide fallback when root manifests changed: a compile check only
 # (clippy+tests on the whole workspace would blow the gate budget).
-def check-workspace-compiles [] {
+def check-workspace-compiles [pin: string] {
     print '== cargo check --workspace — root manifest changed =='
-    let res = (do { ^cargo check --workspace } | complete)
+    let res = (do { ^rustup run $pin cargo check --workspace } | complete)
     if $res.exit_code != 0 {
         print ($res.stderr | str trim -r -c "\n" | lines | last 30)
         return false
@@ -137,10 +147,11 @@ def check-workspace-compiles [] {
 }
 
 def main [base: string = "HEAD"] {
+    let pin = (toolchain-pin)
     let crates = (touched-crates $base)
     if ($crates | is-empty) {
         print "no crates touched"
-        let green = ((check-loop-assets) and (check-fmt))
+        let green = ((check-loop-assets) and (check-fmt $pin))
         if $green { print "GATE GREEN"; exit 0 }
         print "GATE RED"
         exit 1
@@ -150,13 +161,13 @@ def main [base: string = "HEAD"] {
     # the diff names.
     let workspace = ($crates | any {|c| $c == '__workspace__' })
     let real = ($crates | where {|c| $c != '__workspace__' })
-    mut green = ((check-loop-assets) and (check-fmt))
+    mut green = ((check-loop-assets) and (check-fmt $pin))
     if $workspace {
-        $green = ($green and (check-workspace-compiles))
+        $green = ($green and (check-workspace-compiles $pin))
     }
     if ($real | is-not-empty) {
         print $"touched crates: ($real | str join ', ')"
-        $green = ($green and (check-clippy $real) and (check-tests $real))
+        $green = ($green and (check-clippy $pin $real) and (check-tests $pin $real))
     }
     if $green {
         print "GATE GREEN"

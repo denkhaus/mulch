@@ -410,16 +410,16 @@ loop develops directly on `main` — no upstream mirror.
 ## Toolchain
 
 This repo deliberately owns NO toolchain image: CI builds and tests
-with the rustup-pinned toolchain (`nightly-2026-09-22`) directly in the
-GitHub workflows.
+with the toolchain pinned by `rust-toolchain.toml` — the one owner of
+the pin — directly in the GitHub workflows.
 
 ## Build & test
 
 ```
 cargo build --workspace
 cargo nextest run --workspace
-cargo +nightly-2026-09-22 fmt --check --all
-cargo +nightly-2026-09-22 clippy --workspace --all-targets -- -D warnings
+cargo fmt --check --all
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 License: MIT OR Apache-2.0.

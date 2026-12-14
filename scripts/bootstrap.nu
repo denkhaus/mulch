@@ -18,9 +18,9 @@ const required = {
     "aqua:betterleaks/betterleaks": {bin: "betterleaks", version-flag: "--version"}
 }
 
-# The rust toolchain is rustup-owned (pinned nightly, see AGENTS.md),
-# not mise-managed — the gate verifies the pin resolves like a tool.
-const rust_pin = "nightly-2026-09-22"
+# The rust toolchain is rustup-owned: rust-toolchain.toml is the ONE
+# owner of the pin — the gate parses the channel FROM the file and
+# verifies it resolves (fail loud when the pin is not installed).
 
 def fail [msg: string] {
     print -e $"(ansi red)bootstrap ✗(ansi reset) ($msg)"
@@ -64,13 +64,18 @@ def main [] {
         print $"(ansi green)✓(ansi reset) ($tool) → ($resolved.stdout | str trim) \(($ver)\)"
     }
 
-    # The rust toolchain: rustup-owned, the gate pins the version the
-    # repo's fmt/clippy results depend on.
-    let rust = (do { ^rustup run $rust_pin rustc --version } | complete)
-    if ($rust.exit_code != 0) {
-        fail $"rust toolchain ($rust_pin) does not resolve — rustup toolchain install ($rust_pin) --profile minimal --component clippy,rustfmt"
+    # The rust toolchain: parse the channel from rust-toolchain.toml
+    # (the one owner) and verify it resolves.
+    let toolchain_file = 'rust-toolchain.toml'
+    if not ($toolchain_file | path exists) {
+        fail 'rust-toolchain.toml missing — the toolchain pin has no owner'
     }
-    print $"(ansi green)✓(ansi reset) rust → ($rust.stdout | str trim)"
+    let pin = (open $toolchain_file | get toolchain.channel)
+    let rust = (do { ^rustup run $pin rustc --version } | complete)
+    if ($rust.exit_code != 0) {
+        fail $"rust toolchain ($pin) does not resolve — rustup installs it from rust-toolchain.toml on the first cargo call"
+    }
+    print $"(ansi green)✓(ansi reset) rust → ($rust.stdout | str trim) \($pin\)"
 
     # The tracker and expertise stores are git-native — a fresh clone
     # carries them, but the working stores must exist.

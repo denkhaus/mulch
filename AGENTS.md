@@ -11,17 +11,19 @@ repo's own schema tests (ADR-0008). Sister repo of denkhaus/seeds
 - `cargo build --workspace` — build
 - `cargo nextest run --workspace` — all tests
 - `cargo nextest run -p mulch -- <test_name>` — single test
-- `cargo +nightly-2026-09-22 fmt --check --all` — format check (pinned
-  nightly; install with `rustup toolchain install nightly-2026-09-22
-  --profile minimal --component clippy,rustfmt`)
-- `cargo +nightly-2026-09-22 clippy --workspace --all-targets -- -D warnings`
+- `cargo fmt --check --all` — format check (the pin lives in
+  rust-toolchain.toml; rustup installs the toolchain automatically on
+  the first cargo call in-repo)
+- `cargo clippy --workspace --all-targets -- -D warnings`
 - `just qualitygate` — the loop's touched-crates gate
 - Reference `ml` TS source — HISTORICAL (ADR-0008 dissolved parity;
   read it for format questions only, no tool runs it):
   `~/.local/share/mise/installs/npm-os-eco-mulch-cli/0.10.7/
   node_modules/@os-eco/mulch-cli/src` while an install remains
 
-The Rust toolchain is owned by rustup (pinned `nightly-2026-09-22`);
+The Rust toolchain is owned by rustup — `rust-toolchain.toml` is the
+ONE owner of the pin (rustup installs it automatically on the first
+cargo call in-repo);
 mise owns just/bun/nushell/ripgrep; this repo's OWN `mulch` binary
 (`just install`, crates.io release 0.1.0) is the expertise surface
 (ADR-0007/0008). The tracker is the EXTERNAL `seeds` binary (denkhaus/seeds,
@@ -74,9 +76,9 @@ local work happens on — there is no separate loop lane. Other agents
 take their own branch, one per agent/line.
 
 **Git hooks (lefthook, operator opt-in):** pre-commit runs betterleaks
-(secrets over the staged files), lint-nu, and the pinned-nightly
-`cargo fmt --check --all`; pre-push runs the touched-crates quality
-gate over the push's own range (`origin/main` diff base). Hooks
+(secrets over the staged files), lint-nu, and `cargo fmt --check --all`
+(toolchain from rust-toolchain.toml); pre-push runs the touched-crates
+quality gate over the push's own range (`origin/main` diff base). Hooks
 activate once per checkout with `just bootstrap`; a checkout that
 skips bootstrap stays ungated. The hooks' tool calls resolve through
 mise/rustup, never global binaries.

@@ -1,0 +1,9 @@
+# The ONE owner of the rust toolchain pin (candidate 2, @60 arch
+# gate): rustup resolves cargo/fmt/clippy in this directory
+# automatically — gates and workflows verify resolution instead of
+# restating the literal. A fresh checkout auto-installs this
+# toolchain on the first cargo call.
+[toolchain]
+channel = "nightly-2026-09-22"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
