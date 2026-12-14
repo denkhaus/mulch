@@ -393,7 +393,7 @@ mod tests {
         );
         assert_eq!(failure.envelope["command"], serde_json::json!("sync"));
         assert!(
-            failure.envelope_to_stderr,
+            failure.envelope_on_stderr(),
             "environmental errors ride stderr"
         );
         assert!(!failure.rendered);

@@ -15,49 +15,54 @@ pub(crate) const EXIT_ERROR: u8 = 1;
 #[derive(Debug)]
 pub(crate) struct Failure {
     /// Rendered error line for plain mode (stderr).
-    pub message:            String,
+    pub message:        String,
     /// Exit code the process terminates with.
-    pub code:               u8,
+    pub code:           u8,
     /// JSON error envelope body, printed instead of the plain line in
     /// `--json` mode.
-    pub envelope:           Value,
-    /// Whether the JSON error envelope prints to stderr (the status
-    /// handled-error channel; validate/doctor print envelopes to stdout).
-    pub envelope_to_stderr: bool,
+    pub envelope:       Value,
+    /// Whether the JSON error envelope prints to stderr (the handled
+    /// error channel; validate/doctor print envelopes to stdout).
+    /// PRIVATE since mulch-973e: the channel is the ctor's decision,
+    /// never a post-hoc mutation — read it through
+    /// [`Failure::envelope_on_stderr`].
+    envelope_to_stderr: bool,
     /// Set when the command already rendered its full output (report,
     /// envelope, details) — the dispatcher must not print anything more.
-    pub rendered:           bool,
+    pub rendered:       bool,
 }
 
 impl Failure {
+    /// Whether the json envelope rides stderr (the channel law,
+    /// readable by tests and diagnostics).
+    pub(crate) fn envelope_on_stderr(&self) -> bool {
+        self.envelope_to_stderr
+    }
     /// The global config-error surface (mulch-b4bd): every store
     /// command fails before doing work when a `custom_types` block
     /// violates the registry validation law. Plain mode prints the
     /// two reference lines on stderr; json mode prints the envelope
     /// on stderr — with `command: "init"`, the reference's global
     /// registry-init handler hardcodes it regardless of the actual
-    /// command (probe-pinned vs ml 0.10.7).
+    /// command (probe-pinned vs ml 0.10.7). The divergent pair: the
+    /// plain line carries the resolve hint, the envelope's error is
+    /// the bare sentence.
     pub(crate) fn config_error(message: &str) -> Self {
-        let mut body = Map::new();
-        body.insert("success".into(), Value::Bool(false));
-        body.insert("command".into(), Value::String("init".into()));
-        body.insert(
-            "error".into(),
-            Value::String(format!("Config error: {message}")),
-        );
-        Self {
-            message:            format!(
+        Self::divergent(
+            "init",
+            format!(
                 "Config error: {message}\nEdit .mulch/mulch.config.yaml to resolve, or run `mulch doctor` for details."
             ),
-            code:               EXIT_ERROR,
-            envelope:           Value::Object(body),
-            envelope_to_stderr: true,
-            rendered:           false,
-        }
+            format!("Config error: {message}"),
+        )
     }
 
     /// Builds a handled error whose JSON envelope renders on stderr
-    /// (the per-command channel contract; probe-pinned).
+    /// with the `Error:` idiom: plain stderr renders
+    /// `Error: <message>`, the json envelope carries the bare
+    /// message. THE stderr ctor (mulch-973e folded
+    /// `handled_on_stderr` into it — its sites composed the prefix
+    /// by hand; the idiom owns that now).
     pub(crate) fn handled_on_stderr(command: &str, error: impl Into<String>) -> Self {
         let mut failure = Self::handled(command, error);
         failure.envelope_to_stderr = true;
@@ -156,7 +161,7 @@ pub(crate) fn render_failure(failure: &Failure, json: bool) {
         return;
     }
     if json {
-        print_json(&failure.envelope, failure.envelope_to_stderr);
+        print_json(&failure.envelope, failure.envelope_on_stderr());
     } else {
         #[allow(clippy::print_stderr, reason = "error rendering is the CLI boundary")]
         {
@@ -251,7 +256,7 @@ mod error_line_tests {
             "the json error field carries no prefix"
         );
         assert_eq!(failure.envelope["command"], serde_json::json!("cmd"));
-        assert!(failure.envelope_to_stderr);
+        assert!(failure.envelope_on_stderr());
     }
 }
 
@@ -299,7 +304,7 @@ mod divergent_tests {
             "the json error is its own sentence, not a strip of plain"
         );
         assert_eq!(failure.envelope["command"], serde_json::json!("sync"));
-        assert!(failure.envelope_to_stderr);
+        assert!(failure.envelope_on_stderr());
         assert!(!failure.rendered);
         assert_eq!(failure.code, super::EXIT_ERROR);
     }

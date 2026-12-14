@@ -485,7 +485,7 @@ mod tests {
             let failure = run(&opts, &args).expect_err("not a git repository");
             assert_eq!(failure.message, "Error: not in a git repository.");
             assert_eq!(failure.code, crate::output::EXIT_ERROR);
-            assert!(failure.envelope_to_stderr, "the plain error is stderr");
+            assert!(failure.envelope_on_stderr(), "the plain error is stderr");
         });
         std::fs::remove_dir_all(&outside).ok();
 

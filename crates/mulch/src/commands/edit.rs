@@ -211,6 +211,6 @@ mod gate_tests {
             failure.envelope["error"],
             "Updated record failed schema validation:  must have required property 'content'"
         );
-        assert!(failure.envelope_to_stderr, "the envelope rides stderr");
+        assert!(failure.envelope_on_stderr(), "the envelope rides stderr");
     }
 }

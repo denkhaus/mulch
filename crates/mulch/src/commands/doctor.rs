@@ -1319,7 +1319,7 @@ mod tests {
         let failure = no_store_report(&opts);
         assert_eq!(failure.code, 1);
         // the envelope prints to stdout, and nothing renders after it
-        assert!(!failure.envelope_to_stderr);
+        assert!(!failure.envelope_on_stderr());
         assert!(!failure.rendered);
         let Value::Object(body) = &failure.envelope else {
             panic!("envelope is an object");

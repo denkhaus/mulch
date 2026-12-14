@@ -166,7 +166,7 @@ mod tests {
             "Error: Domain \"x\" not found in config. Available domains: d\n\
              Hint: Run `mulch add x` to create this domain, or check .mulch/mulch.config.yaml"
         );
-        assert!(plain.envelope_to_stderr);
+        assert!(plain.envelope_on_stderr());
         let json = unknown_domain_failure("delete", "x", &available, true);
         assert_eq!(
             json.message,

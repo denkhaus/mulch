@@ -88,10 +88,10 @@ pub(super) fn run(
     if let schema::FullVerdict::Invalid { subs, .. } =
         store.updated_line_verdict(source, lines[index].line, &record)
     {
-        return Err(Failure::handled_on_stderr(
+        return Err(Failure::error_line(
             "move",
             format!(
-                "Error: Record fails schema validation: {}. Edit the record before moving.",
+                "Record fails schema validation: {}. Edit the record before moving.",
                 schema::render_subs(&subs).join(schema::SUB_SEP)
             ),
         ));
@@ -133,10 +133,10 @@ pub(super) fn run(
                 .map(|field| format!("\"{field}\""))
                 .collect::<Vec<_>>()
                 .join(", ");
-            return Err(Failure::handled_on_stderr(
+            return Err(Failure::error_line(
                 "move",
                 format!(
-                    "Error: Record is missing field(s) required by target domain \"{target}\": {fields}. Edit the record (`mulch edit {shown}`) before moving."
+                    "Record is missing field(s) required by target domain \"{target}\": {fields}. Edit the record (`mulch edit {shown}`) before moving."
                 ),
             ));
         }

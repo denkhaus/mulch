@@ -32,7 +32,7 @@ use mulch::config_document::{
 use serde_norway::Mapping;
 
 use crate::cli::{ConfigSub, GlobalOpts};
-use crate::output::{EXIT_ERROR, Failure, print_json};
+use crate::output::{Failure, print_json};
 
 /// Runs `config` (all four subcommands; the subcommand surface lives
 /// in `cli.rs` with the other clap types — reference commander tree,
@@ -69,13 +69,10 @@ fn plain_failure(opts: &GlobalOpts, message: impl Into<String>) -> Failure {
         }
         return Failure::rendered_exit("config");
     }
-    Failure {
-        message,
-        code: EXIT_ERROR,
-        envelope: serde_json::Value::Null,
-        envelope_to_stderr: true,
-        rendered: false,
-    }
+    // Plain-only law: the json arm above returns rendered, so the
+    // envelope here is never rendered (its content is inert; the
+    // divergent ctor supplies the stderr channel).
+    Failure::divergent("config", message.clone(), message)
 }
 
 // ---- config show ----

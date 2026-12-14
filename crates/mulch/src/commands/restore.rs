@@ -41,10 +41,10 @@ pub(super) fn run(opts: &GlobalOpts, id: &str) -> Result<(), Failure> {
 
     let (domain, removed) = match matches.len() {
         0 => {
-            return Err(Failure::handled_on_stderr(
+            return Err(Failure::error_line(
                 "restore",
                 format!(
-                    "Error: Archived record \"{id}\" not found in any domain. Run \
+                    "Archived record \"{id}\" not found in any domain. Run \
                      `mulch search --archived <query>` to browse archives."
                 ),
             ));
@@ -56,10 +56,10 @@ pub(super) fn run(opts: &GlobalOpts, id: &str) -> Result<(), Failure> {
                 .map(|(domain, line)| format!("{domain} ({})", line.id().unwrap_or("undefined")))
                 .collect::<Vec<_>>()
                 .join(", ");
-            return Err(Failure::handled_on_stderr(
+            return Err(Failure::error_line(
                 "restore",
                 format!(
-                    "Error: Identifier \"{id}\" matches archived records in multiple domains: \
+                    "Identifier \"{id}\" matches archived records in multiple domains: \
                      {where_list}. Use a longer prefix."
                 ),
             ));
@@ -103,10 +103,10 @@ pub(super) fn run(opts: &GlobalOpts, id: &str) -> Result<(), Failure> {
         .iter()
         .position(|line| line.id() == Some(record_id.as_str()))
     else {
-        return Err(Failure::handled_on_stderr(
+        return Err(Failure::error_line(
             "restore",
             format!(
-                "Error: Archived record \"{record_id}\" disappeared between read and write \
+                "Archived record \"{record_id}\" disappeared between read and write \
                  (concurrent restore?)."
             ),
         ));

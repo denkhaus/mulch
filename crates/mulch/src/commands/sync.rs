@@ -301,17 +301,13 @@ fn validation_failure(opts: &GlobalOpts, result: &ValidateResult) -> Failure {
 /// findings list): plain stderr without the `Error:` idiom, the json
 /// envelope on stderr.
 fn validation_error(command: &str, message: &str) -> Failure {
-    let mut failure = Failure::handled(command, format!("Validation error: {message}"));
-    failure.envelope_to_stderr = true;
-    failure
+    Failure::handled_on_stderr(command, format!("Validation error: {message}"))
 }
 
 /// The `Git error: <Node throw shape>` surface: plain stderr, json
 /// envelope on stderr, exit 1.
 fn git_failure(source: &GitError) -> Failure {
-    let mut failure = Failure::handled("sync", format!("Git error: {source}"));
-    failure.envelope_to_stderr = true;
-    failure
+    Failure::handled_on_stderr("sync", format!("Git error: {source}"))
 }
 
 /// The reference's failure envelope with caller-ordered fields

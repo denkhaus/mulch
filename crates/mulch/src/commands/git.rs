@@ -171,7 +171,7 @@ mod tests {
             )
         );
         assert_eq!(failure.envelope["command"], serde_json::json!("learn"));
-        assert!(failure.envelope_to_stderr);
+        assert!(failure.envelope_on_stderr());
         assert!(!failure.rendered);
     }
 
