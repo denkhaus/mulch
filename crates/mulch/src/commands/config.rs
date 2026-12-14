@@ -205,7 +205,7 @@ fn unset(opts: &GlobalOpts, path: &str) -> Result<(), Failure> {
 /// itself already says `mulch init` here; its `ml config set` becomes
 /// `mulch config set` under the promote law).
 fn store_gate(opts: &GlobalOpts, verb: &str) -> Result<PathBuf, Failure> {
-    let config_path = current_dir_config()?;
+    let config_path = config_path()?;
     if config_path.is_file() {
         return Ok(config_path);
     }
@@ -219,13 +219,9 @@ fn store_gate(opts: &GlobalOpts, verb: &str) -> Result<PathBuf, Failure> {
 
 /// The config path under the process cwd (the port's store law — no
 /// worktree redirection, like every other command here). A cwd
-/// failure rides the shared [`crate::commands::store::cwd`] law.
-fn current_dir_config() -> Result<PathBuf, Failure> {
-    let cwd = crate::commands::store::cwd("config")?;
-    Ok(cwd.join(".mulch").join("mulch.config.yaml"))
-}
-
-/// `config show`'s config path (same law, the show error wording).
+/// failure rides the shared [`crate::commands::store::cwd`] law. ONE
+/// helper (mulch-da4e's twin fold — show and the set/unset gate speak
+/// the same wording).
 fn config_path() -> Result<PathBuf, Failure> {
     let cwd = crate::commands::store::cwd("config")?;
     Ok(cwd.join(".mulch").join("mulch.config.yaml"))

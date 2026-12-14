@@ -98,12 +98,15 @@ impl Failure {
     }
 
     /// The divergent-channel law (mulch-230f): plain stderr and the
-    /// JSON error envelope carry deliberately DIFFERENT sentences —
-    /// never a prefix strip of each other (the no-repo pair, or
-    /// plain's `Retry:` hint where json says `Example:`). `plain` is
-    /// the full stderr line (with its `Error: ` prefix when the site
-    /// uses the idiom), `json` the envelope's error field verbatim;
-    /// the envelope rides the stderr channel.
+    /// JSON error envelope carry EXPLICIT sentences — never a hidden
+    /// prefix strip of each other (the no-repo pair, or plain's
+    /// `Retry:` hint where json says `Example:`). Equal halves are
+    /// legal since mulch-973e slice 2: they are the explicit
+    /// no-idiom stderr case (the plain-only law of config's
+    /// `plain_failure` rides them). `plain` is the full stderr line
+    /// (with its `Error: ` prefix when the site uses the idiom),
+    /// `json` the envelope's error field verbatim; the envelope
+    /// rides the stderr channel.
     pub(crate) fn divergent(
         command: &str,
         plain: impl Into<String>,

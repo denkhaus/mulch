@@ -122,6 +122,10 @@ pub(crate) fn summary_text(raw: Option<&serde_json::Value>) -> String {
 /// Renders a format-core read error the way the reference does (the
 /// malformed-line and unknown-type contracts are byte-pinned).
 pub(crate) fn render_core_error(error: &Error) -> String {
+    // PREFIXED: the rendering carries the `Error:` idiom itself, and
+    // its consumers go beyond the handled_on_stderr set (validate,
+    // archive, delete, restore compose it into their own surfaces —
+    // the 973e slice-2 split must migrate ALL of them atomically).
     match error {
         Error::MalformedLine {
             path,
