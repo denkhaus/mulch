@@ -44,6 +44,29 @@ impl LineRecord {
 /// [`Error::MalformedLine`] for unparsable lines,
 /// [`Error::UnknownRecordType`] for unregistered types (unless
 /// `allow_unknown`), [`Error::Read`] for I/O failures.
+/// The JSONL line walk every reader and repair pass shares: split on
+/// `\n`, 1-based physical line numbers. The POLICIES (blank-skip,
+/// comment-skip, trim-for-parse vs raw-parse) stay at the call sites
+/// — only the walk and its numbering are the shared law (mulch-ad74's
+/// companion fold, the @60 arch gate's candidate 5).
+pub(crate) fn jsonl_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    text.split('\n')
+        .enumerate()
+        .map(|(index, line)| (index + 1, line))
+}
+
+/// The 80-char preview law: the trimmed line verbatim up to 80
+/// characters, then the first 77 plus `...` (the Malformed-line
+/// frame's `Line: <preview>` slot).
+pub(crate) fn preview(line: &str) -> String {
+    let trimmed = line.trim();
+    if trimmed.len() > 80 {
+        format!("{}...", &trimmed[..77])
+    } else {
+        trimmed.to_string()
+    }
+}
+
 pub fn read_strict(
     registry: &crate::ids::Registry,
     path: &Path,
@@ -60,40 +83,30 @@ pub fn read_strict(
         }
     };
     let mut records = Vec::new();
-    for (index, line) in text.split('\n').enumerate() {
+    for (line_number, line) in jsonl_lines(&text) {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
         let mut record: Value = serde_json::from_str(line).map_err(|source| {
-            let preview = if trimmed.len() > 80 {
-                format!("{}...", &trimmed[..77])
-            } else {
-                trimmed.to_string()
-            };
             // serde owns the malformed-input wording (ADR-0008: the
             // JSC parse-error emulator is deleted); the frame template
             // and the 80-char preview stay byte-identical.
             Error::MalformedLine {
-                path: path.to_path_buf(),
-                line: index + 1,
-                preview,
-                reason: source.to_string(),
+                path:    path.to_path_buf(),
+                line:    line_number,
+                preview: preview(line),
+                reason:  source.to_string(),
             }
         })?;
         // Scalars and null crash the reference reader (`"outcome" in
         // raw` on a non-object); objects and arrays pass (arrays count
         // as records there). Clean error instead — README DEVIATIONS.
         if !matches!(record, Value::Object(_) | Value::Array(_)) {
-            let preview = if trimmed.len() > 80 {
-                format!("{}...", &trimmed[..77])
-            } else {
-                trimmed.to_string()
-            };
             return Err(Error::NotAnObject {
-                path: path.to_path_buf(),
-                line: index + 1,
-                preview,
+                path:    path.to_path_buf(),
+                line:    line_number,
+                preview: preview(line),
             });
         }
         normalize_legacy_outcome(&mut record);
@@ -101,14 +114,14 @@ pub fn read_strict(
         if !allow_unknown && !kind.is_empty() && !registry.is_known(kind) {
             return Err(Error::UnknownRecordType {
                 path:        path.to_path_buf(),
-                line:        index + 1,
+                line:        line_number,
                 id:          record.get("id").and_then(Value::as_str).map(str::to_string),
                 record_type: kind.to_string(),
             });
         }
         apply_aliases_for(registry, &mut record);
         records.push(LineRecord {
-            line: index + 1,
+            line: line_number,
             record,
         });
     }
@@ -247,17 +260,14 @@ pub enum LenientLine {
 pub fn read_lenient(path: &Path) -> Vec<LenientLine> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut lines = Vec::new();
-    for (index, line) in text.split('\n').enumerate() {
+    for (line_number, line) in jsonl_lines(&text).filter(|(_, line)| !line.trim().is_empty()) {
         let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
         let finding = match serde_json::from_str::<Value>(trimmed) {
             Ok(record) => LenientLine::Record {
-                line: index + 1,
+                line: line_number,
                 record,
             },
-            Err(_) => LenientLine::Malformed { line: index + 1 },
+            Err(_) => LenientLine::Malformed { line: line_number },
         };
         lines.push(finding);
     }

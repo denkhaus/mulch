@@ -11,6 +11,7 @@
 use serde_json::Value;
 
 use crate::Registry;
+use crate::records::jsonl_lines;
 
 /// One parsed line's fate in a line-preserving repair pass (jsonl
 /// integrity, legacy outcome).
@@ -40,11 +41,8 @@ pub fn raw_line_pass(
 ) -> Option<(String, usize)> {
     let mut lines = Vec::new();
     let mut changed = 0usize;
-    for line in text.split('\n') {
+    for (_, line) in jsonl_lines(text).filter(|(_, line)| !line.trim().is_empty()) {
         let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
         let outcome = serde_json::from_str::<Value>(trimmed)
             .map_or_else(|_| unparsable.clone(), |value| action(&value));
         match outcome {
@@ -94,9 +92,8 @@ pub fn value_line_pass(
 /// crash on truly malformed lines before any repair; comment lines
 /// were removed by the jsonl-integrity pass above), blank lines skip.
 pub fn parsed_records(text: &str, registry: &Registry) -> Vec<Value> {
-    let mut records: Vec<Value> = text
-        .split('\n')
-        .map(str::trim)
+    let mut records: Vec<Value> = crate::records::jsonl_lines(text)
+        .map(|(_, line)| line.trim())
         .filter(|line| !line.is_empty())
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect();
