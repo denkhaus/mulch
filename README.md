@@ -152,7 +152,7 @@ behavior battery froze the resulting bytes as our own pins):
   one.** The reference concatenates (`appendFile`), merging the moved
   record onto the last line — a corrupt store. Expectation: the moved
   record starts on its own line.
-- **Config rewrites normalize nested sequences to serde_yaml's
+- **Config rewrites normalize nested sequences to serde_norway's
   indentation** (`- pattern` indented 4 spaces under a 4-space key
   level; the reference's js-yaml emits 6). Scalar fields, key order,
   domain order, and the governance/shelf-life backfill match the
