@@ -1,17 +1,11 @@
 {
-  "sprints_completed": 67,
-  "sprints_reflected": 67,
+  "sprints_completed": 68,
+  "sprints_reflected": 68,
   "last_arch_review_at_sprint": 66,
   "last_reflection": "2026-12-14",
-  "last_code_review_at_sprint": 67,
+  "last_code_review_at_sprint": 68,
   "last_rust_security_review_at_sprint": 65,
   "sprints": [
-    {
-      "sprint": 58,
-      "notes": [
-        "sprint 58 closed 2026-12-14 (9aae + ccf9 + e218 + fb63; 4 closed, 1 filed 81ab; review both axes approve/approve-with-nits, fold cbcd19a): THE DECOUPLING + the @57 gate's output/failure family. 9aae (user order): every reference to the retired external platform removed - the .fabro asset tree (workflows/scripts/journal/reviews/vendored skills) deleted, push gate retired (lefthook.yml + the installed pre-push shim), run_workflow.nu/verify.nu/workflows-permission.md gone, qualitygate slimmed to fmt/clippy/nextest + nushell lint, AGENTS.md/README/ADR-0001/0002/0006/0008 rewritten embedder-neutral, ADR-0009 landed same-session, iterate + rust-style-guide skills scrubbed, improve-codebase-architecture MOVED to .agents/skills (the loop keeps its arch gate), history scrubbed meaning-preservingly across .seeds/.mulch/state+archive (doctor 12/12, mulch prime OK, zero grep hits - spec-verified; -11934 lines). ccf9: the config channel's private write_atomic (a second scratch-name law) deleted; atomic_write is now the PUBLIC lib law (io::Result) beside atomic_write_typed mapping to Error::Write naming the TARGET path; the config wording byte-identical; lib decision table + config inode battery pin. e218: json_error.rs (473 lines of JavaScriptCore emulation) deleted - serde owns the malformed-input wording (the README bullet already said so; the code now matches it); the Malformed JSONL frame + 80-char preview byte-identical, stdin/batch frame via error_line. fb63: the nine-shape DomainFailure enum deleted - ONE unknown-domain shape (sentence + available list + (none) backfill + add-hint on plain, the bare sentence as json message, the handled envelope everywhere); the addressing seams dropped the shape parameter (27 call sites); the per-command drift pins re-frozen on the unified bytes. LESSONS (two mulch records): the @57 gate filings were TITLE-ONLY - the analysis lived in the served HTML report and is gone (second E7-class incident; the skill now demands the finding text in the description at filing time); and the gate exposed FOUR TIME-ROTTEN byte pins - fixed calendar stamps crossed the 14-day shelf and time-ago buckets in six silent weeks (last battery run October); days_ago_stamp(days) (jiff, half-day margin) landed, the four fixtures moved onto it, ~150 further fixed-stamp sites tracked in mulch-81ab (open). Ledger 674 -> 674 (announced neutral: -2 emulator tests, +2 seam pins). Gates GREEN at every slice; full workspace battery 674 green; first post-gate push is plain fast-forward-only git. NEXT: sprint 59 = free choice from the backlog (5525 battery hygiene incl. the stamp sweep, 4da8 needs-user, d4ae serde_yaml migration); arch gate + rust-security at 60."
-      ]
-    },
     {
       "sprint": 59,
       "notes": [
@@ -64,6 +58,12 @@
       "sprint": 67,
       "notes": [
         "sprint 67 closed 2026-12-14 (5525 + 81ab + f943; 3 closed, 0 filed beyond the micro; review pending-in-session): THE BATTERY RENAME - tests/cli_parity -> tests/battery (34 files, git mv 100 percent renames, the nextest target follows the directory, common/mod.rs's mention updated; no functional references existed anywhere - AGENTS/README/justfile/gate were already clean). prime_format's four per-family renderers tightened to pub(crate) (the @66 review finding 2: zero consumers outside the module; the prime_output dispatcher composes them; the six bin-imported items stay pub as the family surface - f943 records the decision). 81ab CLOSED ON EVIDENCE: the rot-critical set is EMPTY - the ~146 remaining fixed-stamp sites are echo/deterministic-date fixtures (safe by design: dates echoed verbatim, never rendered as ages/shelf verdicts); every age-asserting pin is runtime-relative (ready/prune/doctor helpers + the sprint-58 sweep); the sweep posture is 81ab's own trip-clause (the gate is the detector, green since 58). 5525 closed: structured pins satisfied by the post-ADR-0008 shape, fixture locality = support.rs + the store_files util (battery-specific fixtures stay local by design), the remaining stamp-sweep scope formally lives in 81ab. f943 filed+closed in one motion (micro-seed, ordering lapse declared). Ledger 674 neutral. Gates GREEN. BACKLOG: EMPTY - the tracker holds no open seeds; the next filings come from arch gate @69 and rust-security @70. NEXT: sprint 68 = free capacity - candidates from the @66 gate's leftovers (render.rs's stale-allow successor check, the f43b follow-ons) or fresh grilling; arch gate at 69. REVIEW ACCURACY NOTE: the 81ab close prose slightly overstates - doctor.rs:84's fixed date IS verdict-driving (ages a record past shelf life into the prune pin). Monotonic-safe (staleness only grows past the threshold; the assertions are structural), cannot rot - but the 'never rendered as shelf verdicts' claim reads 'never FLIPPABLE'. The immutable close reason stands; this note is the correction."
+      ]
+    },
+    {
+      "sprint": 68,
+      "notes": [
+        "sprint 68 closed 2026-12-14 (d5c1; 1 closed, 0 filed; review n/a - release mechanics, the two CI catches verified by the green main runs themselves): THE DEPLOY - v0.2.0 released (user decision on the version, semver-minor for the new pub lib modules): workspace bump, tag, publish.yml SUCCESS (mulch 0.2.0 live on crates.io), release.yml queued (the 4 musl/darwin targets complete on runner availability), the mise dogfood pin refreshed to 0.2.0 + installed (the abd6 stale-pin lesson acted on; note: session shell hashes stick to the old binary - fresh shells see 0.2.0). TWO CI CATCHES - the first green-monitored main runs ever (the required gate check had been bypassed on every earlier push): (1) dtolnay/rust-toolchain requires an explicit toolchain input and does NOT read rust-toolchain.toml (the sprint-66 fold assumption wrong) - all three workflows now DERIVE the pin from the file via a rust_pin step (the one-owner principle kept by derivation, not by assumption); (2) prime_export_law wrote to the session-hardcoded /tmp/opencode path - machine-independent temp path now. ci on main: SUCCESS for the first time. Ledger 674 neutral. NEXT: sprint 69 = free capacity + ARCH GATE at 69; the release binaries verify when release.yml completes."
       ]
     }
   ],
