@@ -1,4 +1,7 @@
 //! The filesystem-facing half of a `.mulch/` store: discovery, config
+//! The soft-archive family lives in archive.rs beside this file
+//! (mulch-ad74: the FILE split, one `impl StoreFiles` across both).
+//!
 //! mutations, and the explicit read/write policies the commands declare.
 //!
 //! Read policies (reference semantics):
