@@ -16,20 +16,12 @@ use std::path::Path;
 use jiff::Timestamp;
 use mulch::anchors::AnchorReport;
 use mulch::stale::{StaleRule, StaleVerdict};
-use mulch::{js_number, timestamp_ms, value_text};
+use mulch::{timestamp_ms, value_text};
 use serde_json::{Map, Value};
-use serde_yaml::Value as Yaml;
 
 use crate::cli::{GlobalOpts, PruneArgs};
 use crate::commands::hooks_surface::{HookPhase, print_hook_warnings};
 use crate::output::{Failure, print_json, print_line, success_envelope};
-
-/// Reference default for `decay.anchor_validity.threshold`
-/// (schemas/config.ts).
-const DEFAULT_ANCHOR_THRESHOLD: f64 = 0.5;
-
-/// Reference default for `decay.anchor_validity.grace_days`.
-const DEFAULT_ANCHOR_GRACE_DAYS: f64 = 7.0;
 
 /// Milliseconds per day (the reference's day arithmetic).
 const MS_PER_DAY: f64 = 86_400_000.0;
@@ -50,8 +42,8 @@ pub(super) fn run(opts: &GlobalOpts, args: &PruneArgs) -> Result<(), Failure> {
     // The anchor-knob validation fires before any read (prune.ts:247):
     // a misconfigured block fails the command even without
     // --check-anchors.
-    let anchor_block = anchor_validity_block(store.config());
-    let errors = validate_anchor_validity_config(&anchor_block);
+    let anchor_block = store.config().anchor_validity_block();
+    let errors = mulch::validate_anchor_validity(&anchor_block);
     if !errors.is_empty() {
         let message = format!(
             "Invalid decay.anchor_validity config: {}. Edit .mulch/mulch.config.yaml.",
@@ -60,7 +52,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &PruneArgs) -> Result<(), Failure> {
         return Err(Failure::error_line(command, message));
     }
     let anchors = if args.check_anchors {
-        Some(resolve_anchor_params(&anchor_block))
+        Some(mulch::resolve_anchor_params(&anchor_block))
     } else {
         None
     };
@@ -328,14 +320,8 @@ struct PruneWalk<'a> {
     now_ms:         f64,
     superseded_ids: &'a HashSet<String>,
     /// The resolved knobs; `None` when `--check-anchors` is off.
-    anchors:        Option<&'a AnchorParams>,
+    anchors:        Option<&'a mulch::AnchorValidityParams>,
     project_root:   &'a Path,
-}
-
-/// The resolved `decay.anchor_validity` knobs (defaults backfilled).
-struct AnchorParams {
-    threshold:  f64,
-    grace_days: f64,
 }
 
 impl PruneWalk<'_> {
@@ -719,91 +705,6 @@ fn print_warning(text: &str) {
     eprintln!("{text}");
 }
 
-/// The raw `decay.anchor_validity` block: any shape, missing keys
-/// included (validation and resolution read it per the reference's
-/// `config.decay?.anchor_validity ?? {}`).
-fn anchor_validity_block(config: &mulch::Config) -> Yaml {
-    config
-        .extra("decay")
-        .and_then(|decay| decay.get("anchor_validity"))
-        .cloned()
-        .unwrap_or_default()
-}
-
-/// The knob validation law (validateAnchorValidityConfig): range and
-/// finiteness errors, reference wording, joined by the caller.
-fn validate_anchor_validity_config(block: &Yaml) -> Vec<String> {
-    let mut errors = Vec::new();
-    let read = |field: &str| -> Option<&Yaml> { block.get(field).filter(|value| !value.is_null()) };
-    if let Some(threshold) = read("threshold") {
-        match yaml_f64(threshold) {
-            Some(value) if (0.0..=1.0).contains(&value) => {}
-            Some(value) => errors.push(format!("threshold must be between 0 and 1 (got {value})")),
-            None => errors.push(format!(
-                "threshold must be a finite number (got {})",
-                js_stringify(threshold)
-            )),
-        }
-    }
-    if let Some(grace) = read("grace_days") {
-        match yaml_f64(grace) {
-            Some(value) if value >= 0.0 => {}
-            Some(value) => errors.push(format!("grace_days must be >= 0 (got {value})")),
-            None => errors.push(format!(
-                "grace_days must be a finite number (got {})",
-                js_stringify(grace)
-            )),
-        }
-    }
-    errors
-}
-
-/// The knobs with the reference defaults backfilled. A non-mapping
-/// block behaves as empty (the reference's property reads on a
-/// non-object yield undefined).
-fn resolve_anchor_params(block: &Yaml) -> AnchorParams {
-    let threshold = block
-        .get("threshold")
-        .and_then(yaml_f64)
-        .unwrap_or(DEFAULT_ANCHOR_THRESHOLD);
-    let grace_days = block
-        .get("grace_days")
-        .and_then(yaml_f64)
-        .unwrap_or(DEFAULT_ANCHOR_GRACE_DAYS);
-    AnchorParams {
-        threshold,
-        grace_days,
-    }
-}
-
-/// A YAML value as a finite JS number (booleans and strings are not
-/// numbers; NaN and infinities are not finite).
-fn yaml_f64(value: &Yaml) -> Option<f64> {
-    match value {
-        Yaml::Number(number) => number.as_f64().filter(|f| f.is_finite()),
-        _ => None,
-    }
-}
-
-/// `JSON.stringify` of a scalar YAML value for the validation
-/// message's `(got …)` slot: strings quote, non-finite numbers render
-/// `null`, numbers print like a JS number.
-fn js_stringify(value: &Yaml) -> String {
-    match value {
-        Yaml::Null => "null".into(),
-        Yaml::Bool(flag) => flag.to_string(),
-        Yaml::Number(number) => match number.as_f64() {
-            Some(float) if float.is_finite() => js_number(float).to_string(),
-            _ => "null".into(),
-        },
-        Yaml::String(text) => serde_json::Value::String(text.clone()).to_string(),
-        // Mappings/sequences stringify like their JSON shapes.
-        other => serde_json::to_value(other)
-            .unwrap_or_else(|_| serde_json::Value::Null)
-            .to_string(),
-    }
-}
-
 // ---- supersession graph ----
 
 /// The cross-domain supersession census: every live record's
@@ -1087,59 +988,12 @@ mod tests {
         assert!(cycles.is_empty());
     }
 
-    /// The validation law's wording: ranges, finiteness, and the
-    /// JSON.stringify `(got …)` slot.
-    #[test]
-    fn anchor_validation_renders_the_reference_errors() {
-        let empty = serde_yaml::from_str("{}").expect("empty mapping");
-        assert_eq!(
-            validate_anchor_validity_config(&empty),
-            Vec::<String>::new()
-        );
-        let both = serde_yaml::from_str("threshold: 1.5\ngrace_days: -2").expect("yaml");
-        assert_eq!(validate_anchor_validity_config(&both), vec![
-            "threshold must be between 0 and 1 (got 1.5)".to_string(),
-            "grace_days must be >= 0 (got -2)".to_string(),
-        ]);
-        let string = serde_yaml::from_str("threshold: \"0.5\"").expect("yaml");
-        assert_eq!(validate_anchor_validity_config(&string), vec![
-            "threshold must be a finite number (got \"0.5\")".to_string()
-        ]);
-        let bools = serde_yaml::from_str("grace_days: true").expect("yaml");
-        assert_eq!(validate_anchor_validity_config(&bools), vec![
-            "grace_days must be a finite number (got true)".to_string()
-        ]);
-        let null = serde_yaml::from_str("threshold: null").expect("yaml");
-        assert_eq!(validate_anchor_validity_config(&null), Vec::<String>::new());
-        let nan = serde_yaml::from_str("threshold: .nan").expect("yaml");
-        assert_eq!(validate_anchor_validity_config(&nan), vec![
-            "threshold must be a finite number (got null)".to_string()
-        ]);
-        let negative = serde_yaml::from_str("threshold: -0.1").expect("yaml");
-        assert_eq!(validate_anchor_validity_config(&negative), vec![
-            "threshold must be between 0 and 1 (got -0.1)".to_string()
-        ]);
-    }
-
-    /// Defaults backfill per knob; a non-mapping block reads empty.
-    #[test]
-    fn anchor_params_backfill_the_reference_defaults() {
-        let block = serde_yaml::from_str("threshold: 0.9").expect("yaml");
-        let params = resolve_anchor_params(&block);
-        assert!((params.threshold - 0.9).abs() < f64::EPSILON);
-        assert!((params.grace_days - 7.0).abs() < f64::EPSILON);
-        let scalar = serde_yaml::from_str("just a string").expect("yaml");
-        let params = resolve_anchor_params(&scalar);
-        assert!((params.threshold - DEFAULT_ANCHOR_THRESHOLD).abs() < f64::EPSILON);
-        assert!((params.grace_days - DEFAULT_ANCHOR_GRACE_DAYS).abs() < f64::EPSILON);
-    }
-
     /// The prune-side fold over the census (the hit site): grace gate
     /// first, then the zero-anchor exemption, then the threshold. The
     /// census edge table itself lives in `mulch::anchors`.
     #[test]
     fn anchor_decay_folds_the_census_at_the_hit_site() {
-        let params = AnchorParams {
+        let params = mulch::AnchorValidityParams {
             threshold:  0.9,
             grace_days: 7.0,
         };

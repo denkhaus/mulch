@@ -664,6 +664,18 @@ impl Config {
         self.typed_field("search")
     }
 
+    /// The raw `decay.anchor_validity` block, any shape — validation
+    /// and resolution read it per the reference's
+    /// `config.decay?.anchor_validity ?? {}` (absent reads as null).
+    /// The block is NOT validated at open: the reference validates it
+    /// lazily in prune, so this stays a read.
+    pub fn anchor_validity_block(&self) -> serde_yaml::Value {
+        self.extra("decay")
+            .and_then(|decay| decay.get(yaml_str("anchor_validity")))
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// The typed optional `audit` knob block, if set.
     pub fn audit(&self) -> Result<Option<AuditConfig>> {
         self.typed_field("audit")
@@ -807,8 +819,141 @@ fn yaml_str(s: &str) -> serde_yaml::Value {
     serde_yaml::Value::String(s.to_owned())
 }
 
+/// The reference default for `decay.anchor_validity.threshold` —
+/// the ONE owner (prune used to restate it as a private constant).
+pub const ANCHOR_THRESHOLD_DEFAULT: f64 = 0.5;
+
+/// The reference default for `decay.anchor_validity.grace_days`.
+pub const ANCHOR_GRACE_DAYS_DEFAULT: f64 = 7.0;
+
+/// The resolved `decay.anchor_validity` knobs (defaults backfilled).
+pub struct AnchorValidityParams {
+    /// The minimum valid-anchor fraction for a record to survive.
+    pub threshold:  f64,
+    /// The age in days past which an under-threshold record decays.
+    pub grace_days: f64,
+}
+
+/// The knob validation law (validateAnchorValidityConfig): range and
+/// finiteness errors, reference wording, joined by the caller.
+pub fn validate_anchor_validity(block: &serde_yaml::Value) -> Vec<String> {
+    let mut errors = Vec::new();
+    let read = |field: &str| -> Option<&serde_yaml::Value> {
+        block.get(field).filter(|value| !value.is_null())
+    };
+    if let Some(threshold) = read("threshold") {
+        match yaml_f64(threshold) {
+            Some(value) if (0.0..=1.0).contains(&value) => {}
+            Some(value) => errors.push(format!("threshold must be between 0 and 1 (got {value})")),
+            None => errors.push(format!(
+                "threshold must be a finite number (got {})",
+                js_stringify(threshold)
+            )),
+        }
+    }
+    if let Some(grace) = read("grace_days") {
+        match yaml_f64(grace) {
+            Some(value) if value >= 0.0 => {}
+            Some(value) => errors.push(format!("grace_days must be >= 0 (got {value})")),
+            None => errors.push(format!(
+                "grace_days must be a finite number (got {})",
+                js_stringify(grace)
+            )),
+        }
+    }
+    errors
+}
+
+/// The knobs with the reference defaults backfilled. A non-mapping
+/// block behaves as empty (the reference's property reads on a
+/// non-object yield undefined).
+pub fn resolve_anchor_params(block: &serde_yaml::Value) -> AnchorValidityParams {
+    AnchorValidityParams {
+        threshold:  block
+            .get("threshold")
+            .and_then(yaml_f64)
+            .unwrap_or(ANCHOR_THRESHOLD_DEFAULT),
+        grace_days: block
+            .get("grace_days")
+            .and_then(yaml_f64)
+            .unwrap_or(ANCHOR_GRACE_DAYS_DEFAULT),
+    }
+}
+
+/// A YAML value as a finite JS number (booleans and strings are not
+/// numbers; NaN and infinities are not finite).
+fn yaml_f64(value: &serde_yaml::Value) -> Option<f64> {
+    match value {
+        serde_yaml::Value::Number(number) => number.as_f64().filter(|f| f.is_finite()),
+        _ => None,
+    }
+}
+
+/// `JSON.stringify` of a scalar YAML value for the validation
+/// message's `(got …)` slot: strings quote, non-finite numbers render
+/// `null`, numbers print like a JS number.
+fn js_stringify(value: &serde_yaml::Value) -> String {
+    match value {
+        serde_yaml::Value::Null => "null".into(),
+        serde_yaml::Value::Bool(flag) => flag.to_string(),
+        serde_yaml::Value::Number(number) => match number.as_f64() {
+            Some(float) if float.is_finite() => crate::js_number(float).to_string(),
+            _ => "null".into(),
+        },
+        serde_yaml::Value::String(text) => serde_json::Value::String(text.clone()).to_string(),
+        // Mappings/sequences stringify like their JSON shapes.
+        other => serde_json::to_value(other)
+            .unwrap_or_else(|_| serde_json::Value::Null)
+            .to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// The validation law's wording: ranges, finiteness, and the
+    /// JSON.stringify `(got …)` slot.
+    #[test]
+    fn anchor_validation_renders_the_reference_errors() {
+        let empty = serde_yaml::from_str("{}").expect("empty mapping");
+        assert_eq!(validate_anchor_validity(&empty), Vec::<String>::new());
+        let both = serde_yaml::from_str("threshold: 1.5\ngrace_days: -2").expect("yaml");
+        assert_eq!(validate_anchor_validity(&both), vec![
+            "threshold must be between 0 and 1 (got 1.5)".to_string(),
+            "grace_days must be >= 0 (got -2)".to_string(),
+        ]);
+        let string = serde_yaml::from_str("threshold: \"0.5\"").expect("yaml");
+        assert_eq!(validate_anchor_validity(&string), vec![
+            "threshold must be a finite number (got \"0.5\")".to_string()
+        ]);
+        let bools = serde_yaml::from_str("grace_days: true").expect("yaml");
+        assert_eq!(validate_anchor_validity(&bools), vec![
+            "grace_days must be a finite number (got true)".to_string()
+        ]);
+        let null = serde_yaml::from_str("threshold: null").expect("yaml");
+        assert_eq!(validate_anchor_validity(&null), Vec::<String>::new());
+        let nan = serde_yaml::from_str("threshold: .nan").expect("yaml");
+        assert_eq!(validate_anchor_validity(&nan), vec![
+            "threshold must be a finite number (got null)".to_string()
+        ]);
+        let negative = serde_yaml::from_str("threshold: -0.1").expect("yaml");
+        assert_eq!(validate_anchor_validity(&negative), vec![
+            "threshold must be between 0 and 1 (got -0.1)".to_string()
+        ]);
+    }
+
+    /// Defaults backfill per knob; a non-mapping block reads empty.
+    #[test]
+    fn anchor_params_backfill_the_reference_defaults() {
+        let block = serde_yaml::from_str("threshold: 0.9").expect("yaml");
+        let params = resolve_anchor_params(&block);
+        assert!((params.threshold - 0.9).abs() < f64::EPSILON);
+        assert!((params.grace_days - 7.0).abs() < f64::EPSILON);
+        let scalar = serde_yaml::from_str("just a string").expect("yaml");
+        let params = resolve_anchor_params(&scalar);
+        assert!((params.threshold - ANCHOR_THRESHOLD_DEFAULT).abs() < f64::EPSILON);
+        assert!((params.grace_days - ANCHOR_GRACE_DAYS_DEFAULT).abs() < f64::EPSILON);
+    }
+
     use super::*;
 
     fn aliases(text: &str) -> crate::error::Result<Vec<(String, String)>> {

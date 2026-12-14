@@ -20,6 +20,7 @@ pub mod bm25;
 pub mod budget;
 pub mod compact;
 mod config;
+pub mod config_document;
 mod custom_types;
 mod error;
 pub mod git_context;
@@ -40,9 +41,10 @@ mod time;
 mod upsert;
 
 pub use config::{
-    AuditConfig, AuditThresholds, Config, DEFAULT_AUDIT_THRESHOLDS, Governance, Prime,
-    ResolvedAuditThresholds, SUPPORTED_VERSION, Search, SessionClose, ShelfLife, Tier, TierWeights,
-    resolve_audit_thresholds,
+    ANCHOR_GRACE_DAYS_DEFAULT, ANCHOR_THRESHOLD_DEFAULT, AnchorValidityParams, AuditConfig,
+    AuditThresholds, Config, DEFAULT_AUDIT_THRESHOLDS, Governance, Prime, ResolvedAuditThresholds,
+    SUPPORTED_VERSION, Search, SessionClose, ShelfLife, Tier, TierWeights, resolve_anchor_params,
+    resolve_audit_thresholds, validate_anchor_validity,
 };
 pub use error::{Error, Result};
 pub use ids::{
