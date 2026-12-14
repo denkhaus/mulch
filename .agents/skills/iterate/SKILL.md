@@ -339,7 +339,11 @@ the **improve-codebase-architecture** skill (repo-local,
 (never xdg-open, never a file path — user policy), work the Strong
 candidates as a chain (grill the chosen order), fold judgement calls
 opportunistically. Candidate filing is TIERED (user directive 2026-10-25):
-every STRONG candidate becomes a seed IMMEDIATELY; WORTH-EXPLORING findings
+every STRONG candidate becomes a seed IMMEDIATELY, and the finding
+text rides IN the seed description at filing time — the served HTML
+report is a rendering, never the storage (two incidents: the @54 E7
+lived only in /tmp, the @57 filings were title-only and sprint 58 had
+to reconstruct each intent from title + code); WORTH-EXPLORING findings
 are the loop's own relevance call — seed them when they connect to an
 active theme or an old seed, skip them otherwise; Speculative ones stay
 referenced by their existing seed/ADR. Reset nothing — sprints keep counting.
