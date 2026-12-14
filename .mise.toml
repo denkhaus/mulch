@@ -20,9 +20,12 @@ bun = "1.4.0"
 "cargo:mulch" = "0.1.0"
 # The pre-push gate's activator (lefthook.yml is repo config, so the
 # binary is repo-pinned too — keeps `just bootstrap` self-contained).
-# The binary alone installs no hooks; the operator opt-in stays the
-# bootstrap recipe, and runs never call it (see lefthook.yml).
+# Hooks activate with `just bootstrap` (the operator's one-time opt-in
+# per checkout).
 lefthook = "2.1.14"
+# Secrets scan over the staged files — the pre-commit gate's other half
+# (lefthook.yml), repo-pinned like every hook-resolved tool.
+"aqua:betterleaks/betterleaks" = "1.8.1"
 # The npm mulch CLI pin was REMOVED at the self-hosting cutover
 # (ADR-0007) — and parity itself dissolved shortly after (ADR-0008):
 # no tool in this repo runs the old binary any more. The pin also

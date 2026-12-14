@@ -73,6 +73,14 @@ This is a plain-git checkout. `main` IS the product line AND the branch
 local work happens on — there is no separate loop lane. Other agents
 take their own branch, one per agent/line.
 
+**Git hooks (lefthook, operator opt-in):** pre-commit runs betterleaks
+(secrets over the staged files), lint-nu, and the pinned-nightly
+`cargo fmt --check --all`; pre-push runs the touched-crates quality
+gate over the push's own range (`origin/main` diff base). Hooks
+activate once per checkout with `just bootstrap`; a checkout that
+skips bootstrap stays ungated. The hooks' tool calls resolve through
+mise/rustup, never global binaries.
+
 - Normal git applies: `git add` / `git commit` / `git switch` /
   `git fetch` / `git rebase`. Read-only inspection (`git log`,
   `git show`, `git diff`, `git fetch`) is always fine.

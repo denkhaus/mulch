@@ -1,13 +1,19 @@
 # Task runner — thin launchers, logic lives in nushell (scripts/).
+# Deliberate deviation from the project-bootstrap module-mode layout:
+# this file stays flat so the loop's documented commands (`just
+# qualitygate`, `just test-count`) keep their names (AGENTS.md,
+# .agents/skills/iterate).
 
 default:
     @just --list
 
 # One-time checkout bootstrap (OPERATORS ONLY): trust + install the
-# mise toolset (.mise.toml). Both steps are idempotent.
+# mise toolset, verify the whole stack (tools, rust pin, stores), and
+# activate the git hooks. Idempotent — safe to rerun anytime.
+
 bootstrap:
     mise trust
-    mise install
+    nu scripts/bootstrap.nu
 
 # Build all workspace crates (debug profile).
 build:
@@ -23,6 +29,13 @@ install: build
 # base ref as argument, default HEAD = working-tree diff).
 qualitygate:
     nu scripts/qualitygate.nu
+
+# The full nushell lint (7 layers: parse, interpolated-regex,
+# bare-paren, NUL bytes, deprecated commands, swallowed built-in
+# errors, background-job traps) — the same check the pre-commit hook
+# and the qualitygate run.
+lint:
+    nu scripts/lint-nu.nu
 
 # Rotate sprint notes: .iterate-state.json keeps the newest 10 notes,
 # older ones move to .iterate-state-archive.jsonl (one JSON record per

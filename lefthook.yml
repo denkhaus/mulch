@@ -1,0 +1,31 @@
+# lefthook config: the enforcement gates — secrets (betterleaks) and
+# the nushell lint (lint-nu) plus the format check before every
+# commit, the touched-crates quality gate before every push. All four
+# resolve their tools through mise/rustup (declared in .mise.toml /
+# rust-toolchain), so they run wherever the shims do — never against a
+# stray global binary.
+#
+# lefthook.yml is inert on its own — hooks activate only after
+# `lefthook install`, which `just bootstrap` runs. A fresh clone is
+# gated from its first bootstrap onward.
+pre-commit:
+    commands:
+        fusion-legacy:
+            # lefthook owns the pre-commit file and renames any hook it
+            # finds to .old — chain the displaced fusion hook back in
+            # so a fusion-managed task worktree keeps its gate.
+            run: test ! -x .git/hooks/pre-commit.old || .git/hooks/pre-commit.old
+        betterleaks:
+            run: mise exec -- betterleaks dir {staged_files}
+        lint-nu:
+            run: mise exec -- nu scripts/lint-nu.nu
+        fmt:
+            run: cargo +nightly-2026-09-22 fmt --check --all
+pre-push:
+    commands:
+        qualitygate:
+            # The diff base is origin/main (the push's own range: what
+            # is on HEAD but not yet on the remote), not HEAD — at
+            # push time the working tree is clean, so the default
+            # would derive no touched crates and gate nothing.
+            run: nu scripts/qualitygate.nu origin/main
