@@ -1582,7 +1582,7 @@ mod tests {
         let dir_read = std::fs::read_dir(&root).expect("dir");
         assert!(
             dir_read
-                .filter_map(|entry| entry.ok())
+                .filter_map(std::result::Result::ok)
                 .all(|entry| !entry.file_name().to_string_lossy().contains(".tmp.")),
             "no scratch survives the rename"
         );
@@ -1594,11 +1594,13 @@ mod tests {
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
         let leftovers: Vec<_> = std::fs::read_dir(&root)
             .expect("dir")
-            .filter_map(|entry| entry.ok())
+            .filter_map(std::result::Result::ok)
             .map(|entry| entry.file_name())
             .collect();
         assert!(
-            leftovers.iter().all(|name| !name.to_string_lossy().contains(".tmp.")),
+            leftovers
+                .iter()
+                .all(|name| !name.to_string_lossy().contains(".tmp.")),
             "no scratch survives the failed rename: {leftovers:?}"
         );
         std::fs::remove_dir_all(&root).ok();
