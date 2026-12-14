@@ -122,10 +122,10 @@ pub(crate) fn summary_text(raw: Option<&serde_json::Value>) -> String {
 /// Renders a format-core read error the way the reference does (the
 /// malformed-line and unknown-type contracts are byte-pinned).
 pub(crate) fn render_core_error(error: &Error) -> String {
-    // PREFIXED: the rendering carries the `Error:` idiom itself, and
-    // its consumers go beyond the handled_on_stderr set (validate,
-    // archive, delete, restore compose it into their own surfaces —
-    // the 973e slice-2 split must migrate ALL of them atomically).
+    // UNPREFIXED (mulch-973e slice 2, consumer-complete): every
+    // caller renders through `Failure::error_line`, which owns the
+    // `Error:` idiom — the prefix is added exactly once, here at the
+    // render boundary's caller.
     match error {
         Error::MalformedLine {
             path,
@@ -133,7 +133,7 @@ pub(crate) fn render_core_error(error: &Error) -> String {
             preview,
             reason,
         } => format!(
-            "Error: Malformed JSONL at {}:{line}: {reason}. Line: {preview}",
+            "Malformed JSONL at {}:{line}: {reason}. Line: {preview}",
             path.display()
         ),
         Error::UnknownRecordType {
@@ -146,11 +146,11 @@ pub(crate) fn render_core_error(error: &Error) -> String {
                 .as_ref()
                 .map_or_else(String::new, |id| format!(" (id={id})"));
             format!(
-                "Error: Unknown record type \"{record_type}\" at {}:{line}{id_part}. Register it under custom_types in mulch.config.yaml, remove the record, or pass --allow-unknown-types to bypass.",
+                "Unknown record type \"{record_type}\" at {}:{line}{id_part}. Register it under custom_types in mulch.config.yaml, remove the record, or pass --allow-unknown-types to bypass.",
                 path.display()
             )
         }
-        other => format!("Error: {other}"),
+        other => other.to_string(),
     }
 }
 

@@ -271,7 +271,7 @@ fn read_archived(store: &mulch::StoreFiles, domain: &str) -> Result<Vec<Value>, 
         .read_archive(domain)
         .map(|records| records.into_iter().map(|row| row.record).collect())
         .map_err(|source| {
-            Failure::handled_on_stderr(
+            Failure::error_line(
                 "search",
                 crate::commands::failure::render_core_error(&source),
             )

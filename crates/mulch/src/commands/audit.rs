@@ -62,12 +62,11 @@ pub(super) fn run(
 
     let now = jiff::Timestamp::now();
     let report = mulch::audit::compute_audit(&store, &cwd, domain, &cli_ignored, now)
-        .map_err(|source| Failure::handled_on_stderr("audit", render_core_error(&source)))?;
+        .map_err(|source| Failure::error_line("audit", render_core_error(&source)))?;
     let suggest_payload = if suggest {
         Some(
-            mulch::audit::build_suggestions(&store, domain, &cli_ignored, now).map_err(
-                |source| Failure::handled_on_stderr("audit", render_core_error(&source)),
-            )?,
+            mulch::audit::build_suggestions(&store, domain, &cli_ignored, now)
+                .map_err(|source| Failure::error_line("audit", render_core_error(&source)))?,
         )
     } else {
         None

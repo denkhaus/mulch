@@ -32,7 +32,7 @@ pub(super) fn run(opts: &GlobalOpts, id: &str) -> Result<(), Failure> {
     for domain in store.domains() {
         let mut records = store
             .read_archive(&domain)
-            .map_err(|source| Failure::handled_on_stderr("restore", render_core_error(&source)))?;
+            .map_err(|source| Failure::error_line("restore", render_core_error(&source)))?;
         if let Ok(position) = resolve_record_id(&records, id) {
             let line = records.swap_remove(position);
             matches.push((domain, line));
@@ -98,7 +98,7 @@ pub(super) fn run(opts: &GlobalOpts, id: &str) -> Result<(), Failure> {
     // rewrite. A vanished record (concurrent restore) is an error.
     let archive = store
         .read_archive(&domain)
-        .map_err(|source| Failure::handled_on_stderr("restore", render_core_error(&source)))?;
+        .map_err(|source| Failure::error_line("restore", render_core_error(&source)))?;
     let Some(position) = archive
         .iter()
         .position(|line| line.id() == Some(record_id.as_str()))

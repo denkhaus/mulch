@@ -143,7 +143,7 @@ pub(crate) fn run(
 /// `getExpertisePath`'s name check failure (`validateDomainName`),
 /// rendered through the shared typed error.
 fn invalid_domain(domain: &str) -> Failure {
-    Failure::handled_on_stderr(
+    Failure::error_line(
         "ready",
         render_core_error(&mulch::Error::InvalidDomain {
             domain: domain.to_string(),

@@ -253,7 +253,7 @@ pub(crate) fn read_domain_view(
 ) -> Result<Vec<mulch::LineRecord>, Failure> {
     store
         .read_view(domain, allow_unknown)
-        .map_err(|source| Failure::handled_on_stderr(command, render_core_error(&source)))
+        .map_err(|source| Failure::error_line(command, render_core_error(&source)))
 }
 
 /// The strict domain read with its failure mapped onto the command's
@@ -268,7 +268,7 @@ pub(crate) fn read_domain_records(
 ) -> Result<Vec<mulch::LineRecord>, Failure> {
     store
         .read_records(domain, allow_unknown)
-        .map_err(|source| Failure::handled_on_stderr(command, render_core_error(&source)))
+        .map_err(|source| Failure::error_line(command, render_core_error(&source)))
 }
 
 /// The two-open write ritual's LOCKED phase (mulch-7f49 ordering,

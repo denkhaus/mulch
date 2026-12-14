@@ -65,7 +65,7 @@ pub(crate) fn run(opts: &GlobalOpts, since: &str) -> Result<(), Failure> {
     };
 
     let found = match_files_to_domains(&store, &changed, opts.allow_unknown_types)
-        .map_err(|source| Failure::handled_on_stderr("learn", render_core_error(&source)))?;
+        .map_err(|source| Failure::error_line("learn", render_core_error(&source)))?;
     let DomainFileMatches { matches, unmatched } = found;
     // Suggestions sort by match count descending, ties keep config
     // order (JS sort is stable).
