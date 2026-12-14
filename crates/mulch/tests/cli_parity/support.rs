@@ -4,7 +4,7 @@
 //! lived in one flat file before; they moved here once, verbatim,
 //! with `pub(crate)` visibility. ADR-0008: our binary, our pins.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// Our binary under test.
@@ -48,6 +48,43 @@ pub(crate) use common::TempDir;
 /// fixtures it used to keep).
 pub(crate) fn days_ago_stamp(days: i64) -> String {
     (jiff::Timestamp::now() - jiff::Span::new().hours(days * 24 + 12)).to_string()
+}
+
+/// Deterministic git in a fixture dir: fixed identity and dates, the
+/// stdout captured (callers that ignore it stay statement-calls).
+pub(crate) fn run_git(dir: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_AUTHOR_DATE", "2026-10-23T10:00:00 +0000")
+        .env("GIT_COMMITTER_DATE", "2026-10-23T10:00:00 +0000")
+        .output()
+        .expect("spawn git");
+    assert!(
+        output.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// A git repo with the seed store committed as the first commit c0
+/// (`git diff HEAD~1` fails there, staged/unstaged still collect —
+/// the diff battery's corner). The TempDir guard rides along; the
+/// returned path is a clone so use of it keeps the guard alive.
+pub(crate) fn git_repo(
+    tag: &str,
+    config: Option<&str>,
+    domains: &[(&str, &str)],
+) -> (TempDir, PathBuf) {
+    let ours = seeded_store(tag, config, domains, &[]);
+    run_git(&ours.0, &["init", "-q"]);
+    run_git(&ours.0, &["config", "user.email", "t@example.io"]);
+    run_git(&ours.0, &["config", "user.name", "Twin"]);
+    run_git(&ours.0, &["add", "-A"]);
+    run_git(&ours.0, &["commit", "-qm", "c0"]);
+    let path = ours.0.clone();
+    (ours, path)
 }
 
 /// Replaces volatile ISO timestamps with a stable marker.

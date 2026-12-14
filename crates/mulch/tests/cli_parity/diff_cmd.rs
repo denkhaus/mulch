@@ -8,44 +8,11 @@
 //! two-sentence gate. Probed live 2026-10-26
 //! (/tmp/opencode/sprint54A).
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use super::support::{
-    TempDir, error_envelope, mulch_bin, run_in, write_seed, write_seed_with_config,
+    TempDir, error_envelope, git_repo, mulch_bin, run_git, run_in, write_seed_with_config,
 };
-
-/// Deterministic git in a fixture dir: fixed identity and dates.
-fn run_git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_AUTHOR_DATE", "2026-10-26T10:00:00 +0000")
-        .env("GIT_COMMITTER_DATE", "2026-10-26T10:00:00 +0000")
-        .output()
-        .expect("spawn git");
-    assert!(
-        output.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
-/// A git repo with the seed store committed as c0. Returns the
-/// TempDir guard and the repo path (a clone — the guard must outlive
-/// use of the path).
-fn git_repo(tag: &str, domains: &[(&str, &str)]) -> (TempDir, PathBuf) {
-    let ours = TempDir::new(tag);
-    write_seed(&ours.0, domains);
-    run_git(&ours.0, &["init", "-q"]);
-    run_git(&ours.0, &["config", "user.email", "t@example.io"]);
-    run_git(&ours.0, &["config", "user.name", "Twin"]);
-    run_git(&ours.0, &["add", "-A"]);
-    run_git(&ours.0, &["commit", "-qm", "c0"]);
-    let path = ours.0.clone();
-    (ours, path)
-}
 
 /// Commits the current tree.
 fn commit(dir: &Path, message: &str) {
@@ -79,7 +46,7 @@ const CONV_ONE: &str = "{\
 /// with the exact bytes pinned on our side.
 #[test]
 fn diff_added_modified_removed_pin_our_bytes() {
-    let (_guard, ours) = git_repo("diff-shapes", &[("dev", ""), ("mid", "")]);
+    let (_guard, ours) = git_repo("diff-shapes", None, &[("dev", ""), ("mid", "")]);
 
     // c1: one added record in dev, one in mid (sort order + counts)
     write_file(&ours, ".mulch/expertise/dev.jsonl", &format!("{P_ONE}\n"));
@@ -144,7 +111,7 @@ fn diff_added_modified_removed_pin_our_bytes() {
 /// stays ungated on top of that).
 #[test]
 fn diff_quiet_prints_only_the_header() {
-    let (_guard, ours) = git_repo("diff-quiet", &[("dev", "")]);
+    let (_guard, ours) = git_repo("diff-quiet", None, &[("dev", "")]);
     write_file(&ours, ".mulch/expertise/dev.jsonl", &format!("{P_ONE}\n"));
     commit(&ours, "c1");
     let our = run_in(&ours, Path::new(mulch_bin()), &["diff", "-q"]);
@@ -163,7 +130,7 @@ fn diff_quiet_prints_only_the_header() {
 /// and comment lines skipped by the parser.
 #[test]
 fn diff_since_variants_and_empty_reads_pin_our_bytes() {
-    let (_guard, ours) = git_repo("diff-since", &[("dev", "")]);
+    let (_guard, ours) = git_repo("diff-since", None, &[("dev", "")]);
     // clean tree: no changes since HEAD~1 (c0 is the only commit)
     let our = run_in(&ours, Path::new(mulch_bin()), &["diff"]);
     assert_eq!(our.code, 0);
@@ -208,7 +175,7 @@ fn diff_since_variants_and_empty_reads_pin_our_bytes() {
 /// records.
 #[test]
 fn diff_unknown_type_plain_throws_json_succeeds() {
-    let (_guard, ours) = git_repo("diff-unktype", &[("dev", "")]);
+    let (_guard, ours) = git_repo("diff-unktype", None, &[("dev", "")]);
     write_file(
         &ours,
         ".mulch/expertise/dev.jsonl",
@@ -239,7 +206,7 @@ fn diff_unknown_type_plain_throws_json_succeeds() {
 /// gate precedes any store read).
 #[test]
 fn diff_no_git_gate_pins_our_two_sentences() {
-    let (_guard, ours) = git_repo("diff-nogit", &[("dev", P_ONE)]);
+    let (_guard, ours) = git_repo("diff-nogit", None, &[("dev", P_ONE)]);
     // strip the git machinery, keep the store
     std::fs::remove_dir_all(ours.join(".git")).expect("git dir removed");
     let our = run_in(&ours, Path::new(mulch_bin()), &["diff"]);
@@ -262,7 +229,7 @@ fn diff_no_git_gate_pins_our_two_sentences() {
 /// the GLOBAL config-error surface before diff's own logic.
 #[test]
 fn diff_id_less_record_and_broken_custom_types() {
-    let (_guard, ours) = git_repo("diff-idless", &[("dev", "")]);
+    let (_guard, ours) = git_repo("diff-idless", None, &[("dev", "")]);
     write_file(
         &ours,
         ".mulch/expertise/dev.jsonl",
@@ -278,7 +245,7 @@ fn diff_id_less_record_and_broken_custom_types() {
 
     // broken custom_types: fails through the global surface (before
     // the git check even — the registry bootstrap)
-    let (_guard, ours) = git_repo("diff-broken", &[("dev", "")]);
+    let (_guard, ours) = git_repo("diff-broken", None, &[("dev", "")]);
     let config =
         "version: '1'\ndomains:\n  dev: {}\ncustom_types:\n  bad:\n    required: [content]\n";
     write_seed_with_config(&ours, config, &[("dev", "")]);

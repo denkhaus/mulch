@@ -10,8 +10,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use super::support::{
-    CONFIG_TAIL, TempDir, error_envelope, hook_stdin, mulch_bin, normalize, normalize_dir, run_in,
-    seeded_store,
+    CONFIG_TAIL, TempDir, error_envelope, hook_stdin, mulch_bin, normalize, normalize_dir, run_git,
+    run_in, seeded_store,
 };
 
 /// The ranking fixture: two domains, mixed classifications, stars,
@@ -745,21 +745,6 @@ fn prime_no_store_pins_the_wording() {
 }
 
 // ---- git fixtures (the learn battery's recipe: fixed dates) ----
-
-fn run_git(dir: &Path, args: &[&str]) {
-    let output = std::process::Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_AUTHOR_DATE", "2026-10-23T10:00:00 +0000")
-        .env("GIT_COMMITTER_DATE", "2026-10-23T10:00:00 +0000")
-        .output()
-        .expect("spawn git");
-    assert!(
-        output.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
 
 /// A git repo with the seed store committed once (so HEAD~1 diffs
 /// work).

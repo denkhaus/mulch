@@ -6,11 +6,11 @@
 //! and the no-git / no-store / no-changes / strict-read surfaces.
 //! Probed live 2026-10-23 (/tmp/opencode/childC).
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use super::support::{
-    TempDir, error_envelope, mulch_bin, normalize_dir, run_in, seeded_store, write_seed_with_config,
+    TempDir, error_envelope, git_repo, mulch_bin, normalize_dir, run_git, run_in, seeded_store,
+    write_seed_with_config,
 };
 
 /// The matching fixture: zeta owns `src/a.rs` (one file), mid owns
@@ -26,37 +26,6 @@ const MID_SEED: &str = "{\
 \"type\":\"reference\",\"classification\":\"tactical\",\"recorded_at\":\"2026-10-03T20:47:58.000Z\",\
 \"name\":\"M Ref\",\"description\":\"mid ref\",\"files\":[\"lib/x.ts\",\"lib/y.ts\"],\"id\":\"mx-bbb001\"\
 }\n";
-
-/// Deterministic git in a fixture dir: fixed identity and dates.
-fn run_git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_AUTHOR_DATE", "2026-10-23T10:00:00 +0000")
-        .env("GIT_COMMITTER_DATE", "2026-10-23T10:00:00 +0000")
-        .output()
-        .expect("spawn git");
-    assert!(
-        output.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
-/// A git repo with the seed store committed as the first commit:
-/// `git diff HEAD~1` fails (first commit), staged/unstaged still
-/// collect. The TempDir guard rides along.
-fn git_repo(tag: &str, config: Option<&str>, domains: &[(&str, &str)]) -> (TempDir, PathBuf) {
-    let ours = seeded_store(tag, config, domains, &[]);
-    run_git(&ours.0, &["init", "-q"]);
-    run_git(&ours.0, &["config", "user.email", "t@example.io"]);
-    run_git(&ours.0, &["config", "user.name", "Twin"]);
-    run_git(&ours.0, &["add", "-A"]);
-    run_git(&ours.0, &["commit", "-qm", "c0"]);
-    let path = ours.0.clone();
-    (ours, path)
-}
 
 /// Commits the current tree.
 fn commit(dir: &Path, message: &str) {
