@@ -25,6 +25,26 @@ pub const SCHEMA_FIXTURE: &str = include_str!("../fixtures/config/schema.json");
 
 /// The parsed [`SCHEMA_FIXTURE`], built on first use (parse of a
 /// committed fixture — the expect is a build-time invariant).
+/// The `title` of the schema node AT the instance path (walking
+/// properties, then open maps) — the static schema borrows `'static`.
+pub fn lookup_schema_meta(instance_path: &str) -> Option<&'static str> {
+    if instance_path.is_empty() {
+        return None;
+    }
+    let mut node = schema();
+    for segment in instance_path
+        .split('/')
+        .skip(1)
+        .filter(|seg| !seg.is_empty())
+    {
+        node = match schema_step(node, segment) {
+            SchemaStep::Child(child) => child,
+            SchemaStep::Miss => return None,
+        };
+    }
+    node.get("title").and_then(serde_json::Value::as_str)
+}
+
 pub fn schema() -> &'static serde_json::Value {
     static SCHEMA: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
     SCHEMA.get_or_init(|| {
@@ -51,15 +71,6 @@ pub enum ConfigReadError {
 
 /// Renders the read failure for a caller (the in-lock re-read reuses
 /// readConfig's own wording — no caller suffix).
-pub fn render_read_error(source: &ConfigReadError) -> String {
-    match source {
-        ConfigReadError::Missing => {
-            "No .mulch/ directory found. Run `mulch init` to set up this project.".into()
-        }
-        ConfigReadError::Parse(message) => message.clone(),
-    }
-}
-
 /// readConfig: reads and parses the document, then normalizes it to
 /// the EFFECTIVE shape — `domains` normalized to the object map,
 /// `governance` and `classification_defaults.shelf_life` backfilled
@@ -388,43 +399,9 @@ fn collect_schema_defaults(node: &serde_json::Value) -> Option<serde_json::Value
 /// One AJV-style validation error.
 pub struct SchemaError {
     /// instancePath, "" for the root (`<root>` when rendered).
-    path:    String,
+    pub path:    String,
     /// The AJV message template text.
-    message: String,
-}
-
-/// Renders `formatAjvError` (config.ts:278-283): `  - <path>:
-/// <message>[ (<title>)]` — `<root>` for the root path, and NO title
-/// for root errors (`lookupSchemaMeta("")` short-circuits).
-pub fn render_schema_error(error: &SchemaError) -> String {
-    let path = if error.path.is_empty() {
-        "<root>"
-    } else {
-        &error.path
-    };
-    let title =
-        lookup_schema_meta(&error.path).map_or_else(String::new, |title| format!(" ({title})"));
-    format!("  - {path}: {}{title}", error.message)
-}
-
-/// lookupSchemaMeta (config.ts:285-315): the `title` of the schema
-/// node AT the instance path (walking properties, then open maps).
-fn lookup_schema_meta(instance_path: &str) -> Option<&str> {
-    if instance_path.is_empty() {
-        return None;
-    }
-    let mut node = schema();
-    for segment in instance_path
-        .split('/')
-        .skip(1)
-        .filter(|seg| !seg.is_empty())
-    {
-        node = match schema_step(node, segment) {
-            SchemaStep::Child(child) => child,
-            SchemaStep::Miss => return None,
-        };
-    }
-    node.get("title").and_then(serde_json::Value::as_str)
+    pub message: String,
 }
 
 /// The recursive AJV-subset walk. A type failure skips the node's
@@ -866,151 +843,10 @@ mod tests {
     /// prunes empty ancestors up to (not through) required keys; a
     /// never-set path returns false (the caller skips the write); a
     /// non-object intermediate is a no-op miss.
-    #[test]
-    fn unset_at_path_prunes_and_stops_at_required() {
-        // prime.tier_weights.star: unset prunes tier_weights AND prime.
-        let mut doc = Mapping::new();
-        set_at_path(
-            &mut doc,
-            &split_path("prime.tier_weights.star"),
-            serde_norway::Value::from(5),
-        );
-        assert!(unset_at_path(
-            &mut doc,
-            &split_path("prime.tier_weights.star")
-        ));
-        assert!(doc.get(yaml_str("prime")).is_none(), "prime pruned");
-
-        // governance.max_entries is required in governance: the leaf
-        // removes but the parent stays (the VALIDATOR then rejects —
-        // pinned in the mutation table below).
-        let dir = scratch_init_store("cfg-unset-req");
-        let config_path = dir.join(".mulch").join("mulch.config.yaml");
-        let mut doc = read_effective(&config_path).expect("reads");
-        assert!(unset_at_path(
-            &mut doc,
-            &split_path("governance.max_entries")
-        ));
-        assert!(
-            doc.get(yaml_str("governance")).is_some(),
-            "required parent kept"
-        );
-        let mut errors = Vec::new();
-        let json = yaml_to_json(&serde_norway::Value::Mapping(doc));
-        validate_node(schema(), &json, "", &mut errors);
-        assert_eq!(
-            errors.iter().map(render_schema_error).collect::<Vec<_>>(),
-            ["  - /governance: must have required property 'max_entries' (Governance limits)"]
-        );
-        std::fs::remove_dir_all(&dir).ok();
-
-        // never-set and non-object-intermediate paths are misses.
-        let mut doc = Mapping::new();
-        set_at_path(
-            &mut doc,
-            &split_path("search.boost_factor"),
-            serde_norway::Value::from(0.5),
-        );
-        assert!(!unset_at_path(
-            &mut doc,
-            &split_path("decay.anchor_validity.threshold")
-        ));
-        assert!(!unset_at_path(
-            &mut doc,
-            &split_path("search.boost_factor.deep")
-        ));
-        assert!(
-            doc.get(yaml_str("search")).is_some(),
-            "a miss never touches the document"
-        );
-    }
-
     /// The mutation-validator table — every probed `Invalid config
     /// after set/unset` byte line (2026-10-26): wrong types with the
     /// schema title, enum, minimum, required-at-root (no title),
     /// required-in-block (titled), items index paths (no title).
-    #[test]
-    fn validator_renders_the_probed_error_lines() {
-        let check = |set_path: &str, value: serde_json::Value, expected: &[&str]| {
-            let mut doc = Mapping::new();
-            // The backfilled blocks every real mutation validates
-            // against (readConfig already applied them) — BEFORE the
-            // set, which may overwrite one of them.
-            doc.insert(yaml_str("version"), yaml_str("1"));
-            doc.insert(
-                yaml_str("domains"),
-                serde_norway::Value::Mapping(Mapping::new()),
-            );
-            doc.insert(
-                yaml_str("governance"),
-                serde_norway::to_value(serde_json::json!({
-                    "max_entries": 100, "warn_entries": 150, "hard_limit": 200
-                }))
-                .expect("serializes"),
-            );
-            doc.insert(
-                yaml_str("classification_defaults"),
-                serde_norway::to_value(serde_json::json!({
-                    "shelf_life": {"tactical": 14, "observational": 30}
-                }))
-                .expect("serializes"),
-            );
-            set_at_path(
-                &mut doc,
-                &split_path(set_path),
-                serde_norway::to_value(&value).expect("serializes"),
-            );
-            let json = yaml_to_json(&serde_norway::Value::Mapping(doc));
-            let mut errors = Vec::new();
-            validate_node(schema(), &json, "", &mut errors);
-            let lines: Vec<String> = errors.iter().map(render_schema_error).collect();
-            assert_eq!(lines, expected, "set {set_path} = {value}");
-        };
-
-        check("governance.max_entries", serde_json::json!("abc"), &[
-            "  - /governance/max_entries: must be integer (Soft target)",
-        ]);
-        check("governance.max_entries", serde_json::json!(0), &[
-            "  - /governance/max_entries: must be >= 1 (Soft target)",
-        ]);
-        check("search.boost_factor", serde_json::json!(-1), &[
-            "  - /search/boost_factor: must be >= 0 (Confirmation boost factor)",
-        ]);
-        check("prime.default_mode", serde_json::json!("bogus"), &[
-            "  - /prime/default_mode: must be equal to one of the allowed values (Default prime mode)",
-        ]);
-        check("prime.session_close.style", serde_json::json!("bogus"), &[
-            "  - /prime/session_close/style: must be equal to one of the allowed values (Preset style)",
-        ]);
-        check("governance", serde_json::json!(5), &[
-            "  - /governance: must be object (Governance limits)",
-        ]);
-        check("search", serde_json::json!(5), &[
-            "  - /search: must be object (Search tuning)",
-        ]);
-        check("domains.warren.allowed_types", serde_json::json!(5), &[
-            "  - /domains/warren/allowed_types: must be array (Allowed record types)",
-        ]);
-        check("disabled_types", serde_json::json!(5), &[
-            "  - /disabled_types: must be array (Disabled types)",
-        ]);
-        check("custom_types.hyp.required", serde_json::json!([1]), &[
-            "  - /custom_types/hyp/required/0: must be string",
-        ]);
-
-        // required-at-root (unset version): `<root>`, no title.
-        let doc = read_effective_scratch("version: '1'\ndomains: {}\n");
-        let mut doc = doc;
-        doc.shift_remove(yaml_str("version"));
-        let json = yaml_to_json(&serde_norway::Value::Mapping(doc));
-        let mut errors = Vec::new();
-        validate_node(schema(), &json, "", &mut errors);
-        assert_eq!(
-            errors.iter().map(render_schema_error).collect::<Vec<_>>(),
-            ["  - <root>: must have required property 'version'"]
-        );
-    }
-
     /// The JS-number law: an integral float collapses to the integer
     /// both in the JSON view and in the dumped YAML (`1.0` shows and
     /// writes as `1`, exactly like JS); a real fraction survives.
@@ -1049,14 +885,6 @@ mod tests {
     /// The fresh-init template store (the probe's starting bytes).
     fn scratch_init_store(tag: &str) -> PathBuf {
         scratch_config(tag, include_str!("../fixtures/init/mulch.config.yaml"))
-    }
-
-    /// readEffective over a scratch config body.
-    fn read_effective_scratch(config: &str) -> Mapping {
-        let dir = scratch_config("cfg-inline", config);
-        let doc = read_effective(&dir.join(".mulch").join("mulch.config.yaml")).expect("reads");
-        std::fs::remove_dir_all(&dir).ok();
-        doc
     }
 
     /// Dumps `{search: {boost_factor: <value>}}` for one number.

@@ -25,9 +25,9 @@
 use std::path::{Path, PathBuf};
 
 use mulch::config_document::{
-    dump_yaml, normalize_yaml_numbers, read_effective, render_read_error, render_schema_error,
-    schema, set_at_path, split_path, unset_at_path, validate_node, validate_path_in_schema,
-    walk_config, walk_schema_default, yaml_to_json,
+    dump_yaml, normalize_yaml_numbers, read_effective, schema, set_at_path, split_path,
+    unset_at_path, validate_node, validate_path_in_schema, walk_config, walk_schema_default,
+    yaml_to_json,
 };
 use serde_norway::Mapping;
 
@@ -52,6 +52,36 @@ pub(crate) fn run(opts: &GlobalOpts, sub: &ConfigSub) -> Result<(), Failure> {
         ConfigSub::Set { path, value } => set(opts, path, value),
         ConfigSub::Unset { path } => unset(opts, path),
     }
+}
+
+// ---- the error-wording renders (the channel's language, mulch-da4e:
+// the lib owns the verdicts, the channel owns the sentences — the
+// lib-side justification was stale post-ADR-0008) ----
+
+/// Renders the read failure at the reference's two wordings (the
+/// in-lock re-read reuses readConfig's own wording — no caller
+/// suffix; the `_in_lock` parameter died with the seam fold).
+fn render_read_error(source: &mulch::config_document::ConfigReadError) -> String {
+    match source {
+        mulch::config_document::ConfigReadError::Missing => {
+            "No .mulch/ directory found. Run `mulch init` to set up this project.".into()
+        }
+        mulch::config_document::ConfigReadError::Parse(message) => message.clone(),
+    }
+}
+
+/// Renders `formatAjvError` (config.ts:278-283): `  - <path>:
+/// <message>[ (<title>)]` — `<root>` for the root path, and NO title
+/// for root errors (`lookupSchemaMeta("")` short-circuits).
+fn render_schema_error(error: &mulch::config_document::SchemaError) -> String {
+    let path = if error.path.is_empty() {
+        "<root>"
+    } else {
+        &error.path
+    };
+    let title = mulch::config_document::lookup_schema_meta(&error.path)
+        .map_or_else(String::new, |title| format!(" ({title})"));
+    format!("  - {path}: {}{title}", error.message)
 }
 
 // ---- the shared no-envelope error law ----
@@ -109,6 +139,29 @@ fn show(opts: &GlobalOpts, path: Option<&str>) -> Result<(), Failure> {
 
 // ---- config set / config unset ----
 
+/// The set/unset mutation cycle, composed ONCE (mulch-da4e's rider):
+/// the writer lock, the effective re-read, the caller's mutation (its
+/// bool = "the document changed" — unset's never-set path is a silent
+/// no-op that skips the rewrite), the schema re-validation, and the
+/// atomic rewrite. The channel keeps the gates and the wordings.
+fn mutate_document(
+    opts: &GlobalOpts,
+    config_path: &Path,
+    verb: &str,
+    mutate: impl FnOnce(&mut Mapping) -> bool,
+) -> Result<(), Failure> {
+    let _writer_lock = lock_store(opts, config_path)?;
+    let mut doc = read_effective(config_path)
+        .map_err(|source| plain_failure(opts, render_read_error(&source)))?;
+    if !mutate(&mut doc) {
+        return Ok(());
+    }
+    validate_mutation(opts, &doc, verb)?;
+    mulch::atomic_write(config_path, dump_yaml(&doc).as_bytes())
+        .map_err(|source| plain_failure(opts, format!("writing config: {source}")))?;
+    Ok(())
+}
+
 /// `config set` (config.ts:61-78, 99-140): empty-path gate, store
 /// gate, schema-path gate, value YAML parse, then the locked
 /// read→mutate→validate→write cycle.
@@ -123,14 +176,10 @@ fn set(opts: &GlobalOpts, path: &str, value: &str) -> Result<(), Failure> {
         .map_err(|source| plain_failure(opts, format!("Invalid YAML for <value>: {source}")))?;
     let parsed = normalize_yaml_numbers(parsed);
 
-    let _writer_lock = lock_store(opts, &config_path)?;
-    let mut doc = read_effective(&config_path)
-        .map_err(|source| plain_failure(opts, render_read_error(&source)))?;
-    set_at_path(&mut doc, &segments, parsed);
-    validate_mutation(opts, &doc, "set")?;
-    mulch::atomic_write(&config_path, dump_yaml(&doc).as_bytes())
-        .map_err(|source| plain_failure(opts, format!("writing config: {source}")))?;
-    Ok(())
+    mutate_document(opts, &config_path, "set", |doc| {
+        set_at_path(doc, &segments, parsed);
+        true
+    })
 }
 
 /// `config unset` (config.ts:80-96, 142-178): the same gates, then the
@@ -144,16 +193,9 @@ fn unset(opts: &GlobalOpts, path: &str) -> Result<(), Failure> {
     let config_path = store_gate(opts, "unset")?;
     validate_path_in_schema(&segments).map_err(|message| plain_failure(opts, message))?;
 
-    let _writer_lock = lock_store(opts, &config_path)?;
-    let mut doc = read_effective(&config_path)
-        .map_err(|source| plain_failure(opts, render_read_error(&source)))?;
-    if !unset_at_path(&mut doc, &segments) {
-        return Ok(());
-    }
-    validate_mutation(opts, &doc, "unset")?;
-    mulch::atomic_write(&config_path, dump_yaml(&doc).as_bytes())
-        .map_err(|source| plain_failure(opts, format!("writing config: {source}")))?;
-    Ok(())
+    mutate_document(opts, &config_path, "unset", |doc| {
+        unset_at_path(doc, &segments)
+    })
 }
 
 /// The set/unset store gate: the config FILE must exist (the
@@ -225,4 +267,206 @@ fn validate_mutation(opts: &GlobalOpts, doc: &Mapping, verb: &str) -> Result<(),
         opts,
         format!("Invalid config after {verb}:\n{}", lines.join("\n")),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_norway::Mapping;
+
+    use super::*;
+
+    #[test]
+    fn unset_at_path_prunes_and_stops_at_required() {
+        // prime.tier_weights.star: unset prunes tier_weights AND prime.
+        let mut doc = Mapping::new();
+        set_at_path(
+            &mut doc,
+            &split_path("prime.tier_weights.star"),
+            serde_norway::Value::from(5),
+        );
+        assert!(unset_at_path(
+            &mut doc,
+            &split_path("prime.tier_weights.star")
+        ));
+        assert!(
+            doc.get(serde_norway::Value::String("prime".into()))
+                .is_none(),
+            "prime pruned"
+        );
+
+        // governance.max_entries is required in governance: the leaf
+        // removes but the parent stays (the VALIDATOR then rejects —
+        // pinned in the mutation table below).
+        let dir = scratch_init_store("cfg-unset-req");
+        let config_path = dir.join(".mulch").join("mulch.config.yaml");
+        let mut doc = read_effective(&config_path).expect("reads");
+        assert!(unset_at_path(
+            &mut doc,
+            &split_path("governance.max_entries")
+        ));
+        assert!(
+            doc.get(serde_norway::Value::String("governance".into()))
+                .is_some(),
+            "required parent kept"
+        );
+        let mut errors = Vec::new();
+        let json = mulch::config_document::yaml_to_json(&serde_norway::Value::Mapping(doc));
+        mulch::config_document::validate_node(
+            mulch::config_document::schema(),
+            &json,
+            "",
+            &mut errors,
+        );
+        assert_eq!(
+            errors.iter().map(render_schema_error).collect::<Vec<_>>(),
+            ["  - /governance: must have required property 'max_entries' (Governance limits)"]
+        );
+        std::fs::remove_dir_all(&dir).ok();
+
+        // never-set and non-object-intermediate paths are misses.
+        let mut doc = Mapping::new();
+        set_at_path(
+            &mut doc,
+            &split_path("search.boost_factor"),
+            serde_norway::Value::from(0.5),
+        );
+        assert!(!unset_at_path(
+            &mut doc,
+            &split_path("decay.anchor_validity.threshold")
+        ));
+        assert!(!unset_at_path(
+            &mut doc,
+            &split_path("search.boost_factor.deep")
+        ));
+        assert!(
+            doc.get(serde_norway::Value::String("search".into()))
+                .is_some(),
+            "a miss never touches the document"
+        );
+    }
+
+    #[test]
+    fn validator_renders_the_probed_error_lines() {
+        let check = |set_path: &str, value: serde_json::Value, expected: &[&str]| {
+            let mut doc = Mapping::new();
+            // The backfilled blocks every real mutation validates
+            // against (readConfig already applied them) — BEFORE the
+            // set, which may overwrite one of them.
+            doc.insert(
+                serde_norway::Value::String("version".into()),
+                serde_norway::Value::String("1".into()),
+            );
+            doc.insert(
+                serde_norway::Value::String("domains".into()),
+                serde_norway::Value::Mapping(Mapping::new()),
+            );
+            doc.insert(
+                serde_norway::Value::String("governance".into()),
+                serde_norway::to_value(serde_json::json!({
+                    "max_entries": 100, "warn_entries": 150, "hard_limit": 200
+                }))
+                .expect("serializes"),
+            );
+            doc.insert(
+                serde_norway::Value::String("classification_defaults".into()),
+                serde_norway::to_value(serde_json::json!({
+                    "shelf_life": {"tactical": 14, "observational": 30}
+                }))
+                .expect("serializes"),
+            );
+            set_at_path(
+                &mut doc,
+                &split_path(set_path),
+                serde_norway::to_value(&value).expect("serializes"),
+            );
+            let json = mulch::config_document::yaml_to_json(&serde_norway::Value::Mapping(doc));
+            let mut errors = Vec::new();
+            mulch::config_document::validate_node(
+                mulch::config_document::schema(),
+                &json,
+                "",
+                &mut errors,
+            );
+            let lines: Vec<String> = errors.iter().map(render_schema_error).collect();
+            assert_eq!(lines, expected, "set {set_path} = {value}");
+        };
+
+        check("governance.max_entries", serde_json::json!("abc"), &[
+            "  - /governance/max_entries: must be integer (Soft target)",
+        ]);
+        check("governance.max_entries", serde_json::json!(0), &[
+            "  - /governance/max_entries: must be >= 1 (Soft target)",
+        ]);
+        check("search.boost_factor", serde_json::json!(-1), &[
+            "  - /search/boost_factor: must be >= 0 (Confirmation boost factor)",
+        ]);
+        check("prime.default_mode", serde_json::json!("bogus"), &[
+            "  - /prime/default_mode: must be equal to one of the allowed values (Default prime mode)",
+        ]);
+        check("prime.session_close.style", serde_json::json!("bogus"), &[
+            "  - /prime/session_close/style: must be equal to one of the allowed values (Preset style)",
+        ]);
+        check("governance", serde_json::json!(5), &[
+            "  - /governance: must be object (Governance limits)",
+        ]);
+        check("search", serde_json::json!(5), &[
+            "  - /search: must be object (Search tuning)",
+        ]);
+        check("domains.warren.allowed_types", serde_json::json!(5), &[
+            "  - /domains/warren/allowed_types: must be array (Allowed record types)",
+        ]);
+        check("disabled_types", serde_json::json!(5), &[
+            "  - /disabled_types: must be array (Disabled types)",
+        ]);
+        check("custom_types.hyp.required", serde_json::json!([1]), &[
+            "  - /custom_types/hyp/required/0: must be string",
+        ]);
+
+        // required-at-root (unset version): `<root>`, no title.
+        let doc = read_effective_scratch("version: '1'\ndomains: {}\n");
+        let mut doc = doc;
+        doc.shift_remove(serde_norway::Value::String("version".into()));
+        let json = mulch::config_document::yaml_to_json(&serde_norway::Value::Mapping(doc));
+        let mut errors = Vec::new();
+        mulch::config_document::validate_node(
+            mulch::config_document::schema(),
+            &json,
+            "",
+            &mut errors,
+        );
+        assert_eq!(
+            errors.iter().map(render_schema_error).collect::<Vec<_>>(),
+            ["  - <root>: must have required property 'version'"]
+        );
+    }
+
+    // ---- test scaffolding (the wording tables' fixtures, mulch-da4e) ----
+
+    /// A scratch `.mulch` with a hand-written config body.
+    fn scratch_config(tag: &str, config: &str) -> std::path::PathBuf {
+        static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "mulch-config-{tag}-{}-{}",
+            std::process::id(),
+            SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join(".mulch")).expect("scratch store");
+        std::fs::write(dir.join(".mulch").join("mulch.config.yaml"), config).expect("config");
+        dir
+    }
+
+    /// The fresh-init template store (the probe's starting bytes).
+    fn scratch_init_store(tag: &str) -> std::path::PathBuf {
+        scratch_config(tag, include_str!("../../fixtures/init/mulch.config.yaml"))
+    }
+
+    /// readEffective over a scratch config body.
+    fn read_effective_scratch(config: &str) -> Mapping {
+        let dir = scratch_config("cfg-inline", config);
+        let doc =
+            read_effective(dir.join(".mulch").join("mulch.config.yaml").as_path()).expect("reads");
+        std::fs::remove_dir_all(&dir).ok();
+        doc
+    }
 }
