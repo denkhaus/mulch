@@ -1,6 +1,6 @@
 {
-  "sprints_completed": 61,
-  "sprints_reflected": 61,
+  "sprints_completed": 62,
+  "sprints_reflected": 62,
   "last_arch_review_at_sprint": 60,
   "last_reflection": "2026-12-14",
   "last_code_review_at_sprint": 61,
@@ -58,6 +58,12 @@
       "sprint": 60,
       "notes": [
         "sprint 60 closed 2026-12-14 (1a64 + 76c5 + the two cadence gates; 2 closed + 4da8 wontfix per user, 2 filed ebd7/ad74; review PASS/PASS-with-findings, folds 331b15f): RIDERS FIRST - 1a64 closed ON EVIDENCE (zero allow(dead_code) left in src; the sweep happened inside the later collapses), 76c5 folded the five duplicated git-fixture helpers into support.rs (run_git x3 -> one String-returning helper with the shared fixed date, git_repo x2 -> one (tag, config, domains); the date unification proved byte-safe, 323 battery tests green). RUST-SECURITY PASS (second, boundary 55->60): cargo audit found the YANKED serde trio (1.0.229) and TWO REAL serde_json advisories (RUSTSEC-2026-0659 + RawValue-skip) - cleared by lockfile-only bumps (serde trio 1.0.230, serde_json 1.0.157 + new transitive foldhash), battery stayed green so the parse-wording pins survived; dependency churn sprints 56-59 ZERO manifests; remaining finding = the pre-tracked d4ae; outcome recorded (dev-loop rust-security-pass-60). ARCH GATE @60 (explorer over the 58/59 cycle, report localhost:8795): ONE STRONG filed - ebd7 the effective-config-document seam (read_effective's private ajv + re-hardcoded defaults vs Config::to_yaml: two owners, divergent shapes; completes ADR-0004; halves d4ae's blast radius; anchor_validity typed-accessor rider in the description); WORTH-EXPLORING ad74 filed (store_files FILE split - mod.rs + archive.rs, one impl, never split the TYPE); candidate 2 (rust-toolchain.toml) went STRAIGHT TO WORK on user decision: the file landed, seven literal heads reduced to one owner, ci/publish/release dropped their dtolnay inputs, qualitygate/bootstrap/fmt-check ride `rustup run $pin` parsed FROM the file - the reviewer found the session env RUSTUP_TOOLCHAIN=1.100.1 shadowing the file (rustup precedence env > file) and the routing neutralized it (gate green under the hostile env, verified); candidate 5 (jsonl walk dedup) parked below the filing bar, in this note. 4da8 closed wontfix per user (the develop line it served no longer exists). Ledger 674 neutral. Gates GREEN incl. one hostile-env proof. NEXT: sprint 61 = ebd7 (the config-document seam, the Strong) with the anchor_validity rider; d4ae after it (halved surface); 973e/f43b/5525 in the gate's rated order; rust-security next at 65, arch gate at 63."
+      ]
+    },
+    {
+      "sprint": 62,
+      "notes": [
+        "sprint 62 closed 2026-12-14 (d4ae; 1 closed, 0 filed): THE YAML MIGRATION - serde_yaml -> serde_norway 0.9.42. The orient probe (recorded in the seed) had dropped serde_yaml_ng (still pulls unsafe-libyaml - clears nothing) and serde_yml (own advisory RUSTSEC-2025-0068); serde_norway won on data: maintained 0.9 fork, API drop-in, parse+dump BYTE-IDENTICAL on the four probe cases. Implementation: 162 reference renames across manifests/src/tests, zero code changes; unsafe-libyaml GONE from the lock (unsafe-libyaml-norway 0.2.15, the maintained fork - the advisory names only the abandoned original); cargo audit CLEAN for the first time (0 vulnerabilities, 0 warnings - the RUSTSEC-2024-0449 era is over); the workspace battery 674 green, the config battery's byte pins holding exactly as predicted. SESSION NOTE: the session restarted mid-sprint (location shut down, nixos MCP churn) - the question round on the target crate aborted, the probe data was secured in the seed description first (the filing rule holding), and the implementation proceeded on the data-backed recommendation (reversal cost: another rename). d4ae's whole journey: filed @55 from the first security pass, unblocked by the ebd7 seam (one pipeline surface), closed @62. NEXT: sprint 63 = 973e (the Failure-channel collapse, HIGH per the gate) + arch gate @63 (60+3); rust-security at 65."
       ]
     },
     {
