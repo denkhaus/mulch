@@ -17,7 +17,7 @@ bun = "1.4.0"
 # binary, not the working tree. Dev changes surface after the next
 # v* tag (push fires publish.yml); probing work-in-progress goes
 # through target/debug/mulch or `cargo run`.
-"cargo:mulch" = "0.1.0"
+"cargo:mulch" = "0.2.0"
 # The pre-push gate's activator (lefthook.yml is repo config, so the
 # binary is repo-pinned too — keeps `just bootstrap` self-contained).
 # Hooks activate with `just bootstrap` (the operator's one-time opt-in
