@@ -427,7 +427,7 @@ impl StoreFiles {
     ///
     /// [`Error::Write`] on I/O.
     pub fn rewrite_domain_text(&self, domain: &str, body: &str) -> Result<()> {
-        atomic_write(&self.domain_path(domain), body.as_bytes())
+        atomic_write_typed(&self.domain_path(domain), body.as_bytes())
     }
 
     /// Registers a domain: name validation, canonical config rewrite and
@@ -562,7 +562,7 @@ impl StoreFiles {
     /// [`Error::Write`] on I/O.
     pub fn write_config(&self) -> Result<()> {
         let path = self.root.join("mulch.config.yaml");
-        atomic_write(&path, self.config.to_yaml().as_bytes())
+        atomic_write_typed(&path, self.config.to_yaml().as_bytes())
     }
 
     /// A domain's records, STRICT (the reference `readExpertiseFile`):
@@ -657,7 +657,7 @@ impl StoreFiles {
         if !records.is_empty() {
             body.push('\n');
         }
-        atomic_write(&path, body.as_bytes())
+        atomic_write_typed(&path, body.as_bytes())
     }
 
     /// Moves records into a domain's soft-archive (`archiveRecords`):
@@ -781,17 +781,23 @@ impl StoreFiles {
         }
         bytes.extend_from_slice(line.as_bytes());
         bytes.push(b'\n');
-        atomic_write(&path, &bytes)
+        atomic_write_typed(&path, &bytes)
     }
 }
 
 /// Writes `body` through a unique scratch file and an atomic rename, so
 /// a concurrent lock-free reader never observes a truncated half-file.
-/// The ONE owner of that law (`upsert::write_records` delegates here
-/// too): the scratch name carries the pid and a nanosecond stamp — two
-/// writers never share one — and a failed rename cleans it up
-/// best-effort.
-pub(crate) fn atomic_write(path: &Path, body: &[u8]) -> Result<()> {
+/// The ONE owner of that law — every store write (config rewrites,
+/// record rewrites, appends, the archive transaction) and the
+/// commands' config channel (`config set`/`unset`) go through here,
+/// and embedders may: the scratch name carries the pid and a
+/// nanosecond stamp — two writers never share one — and a failed
+/// rename cleans the scratch up best-effort.
+///
+/// # Errors
+///
+/// The raw [`std::io::Error`] of the failed write or rename.
+pub fn atomic_write(path: &Path, body: &[u8]) -> std::io::Result<()> {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
@@ -800,16 +806,19 @@ pub(crate) fn atomic_write(path: &Path, body: &[u8]) -> Result<()> {
         path.display(),
         std::process::id()
     ));
-    std::fs::write(&temp, body).map_err(|source| Error::Write {
-        path: temp.clone(),
-        source,
-    })?;
-    std::fs::rename(&temp, path).map_err(|source| {
+    std::fs::write(&temp, body)?;
+    std::fs::rename(&temp, path).inspect_err(|_| {
         std::fs::remove_file(&temp).ok();
-        Error::Write {
-            path: path.to_path_buf(),
-            source,
-        }
+    })
+}
+
+/// The typed mapping every store write uses: a failed atomic write is
+/// an [`Error::Write`] naming the TARGET path (the scratch file is the
+/// law's private detail, never an error surface).
+pub(crate) fn atomic_write_typed(path: &Path, body: &[u8]) -> Result<()> {
+    atomic_write(path, body).map_err(|source| Error::Write {
+        path: path.to_path_buf(),
+        source,
     })
 }
 
@@ -1549,6 +1558,49 @@ mod tests {
             .filter(|name| name.contains(".tmp."))
             .collect();
         assert!(leftovers.is_empty(), "scratch files left: {leftovers:?}");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn atomic_write_replaces_the_inode_and_cleans_the_scratch() {
+        // The PUBLIC law's decision table (mulch-ccf9): rename swaps
+        // the inode a hard link shares, the scratch name carries the
+        // pid (two writers never share one), and a failed rename
+        // leaves no scratch behind.
+        let root = std::env::temp_dir().join(format!("mulch-atomic-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("scratch root");
+        let path = root.join("target.yaml");
+        std::fs::write(&path, "old\n").expect("seed");
+        let witness = root.join("witness");
+        std::fs::hard_link(&path, &witness).expect("hard link");
+
+        atomic_write(&path, b"new\n").expect("write");
+        assert_eq!(std::fs::read_to_string(&path).expect("file"), "new\n");
+        // The sibling link still sees the OLD inode's bytes.
+        assert_eq!(std::fs::read_to_string(&witness).expect("witness"), "old\n");
+        // The rename consumed the scratch — nothing lingers.
+        let dir_read = std::fs::read_dir(&root).expect("dir");
+        assert!(
+            dir_read
+                .filter_map(|entry| entry.ok())
+                .all(|entry| !entry.file_name().to_string_lossy().contains(".tmp.")),
+            "no scratch survives the rename"
+        );
+
+        // A rename to a directory that does not exist fails and
+        // cleans its scratch up.
+        let missing = root.join("no/such/dir/target.yaml");
+        let error = atomic_write(&missing, b"x").expect_err("rename fails");
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        let leftovers: Vec<_> = std::fs::read_dir(&root)
+            .expect("dir")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name())
+            .collect();
+        assert!(
+            leftovers.iter().all(|name| !name.to_string_lossy().contains(".tmp.")),
+            "no scratch survives the failed rename: {leftovers:?}"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 

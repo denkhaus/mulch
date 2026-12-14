@@ -148,7 +148,7 @@ fn set(opts: &GlobalOpts, path: &str, value: &str) -> Result<(), Failure> {
         .map_err(|source| plain_failure(opts, render_read_error(&source, false)))?;
     set_at_path(&mut doc, &segments, parsed);
     validate_mutation(opts, &doc, "set")?;
-    write_atomic(&config_path, &dump_yaml(&doc))
+    mulch::atomic_write(&config_path, dump_yaml(&doc).as_bytes())
         .map_err(|source| plain_failure(opts, format!("writing config: {source}")))?;
     Ok(())
 }
@@ -171,7 +171,7 @@ fn unset(opts: &GlobalOpts, path: &str) -> Result<(), Failure> {
         return Ok(());
     }
     validate_mutation(opts, &doc, "unset")?;
-    write_atomic(&config_path, &dump_yaml(&doc))
+    mulch::atomic_write(&config_path, dump_yaml(&doc).as_bytes())
         .map_err(|source| plain_failure(opts, format!("writing config: {source}")))?;
     Ok(())
 }
@@ -350,32 +350,6 @@ fn merge_defaults_block(
 fn dump_yaml(doc: &Mapping) -> String {
     serde_yaml::to_string(&serde_yaml::Value::Mapping(doc.clone()))
         .expect("YAML mapping serialization is infallible")
-}
-
-/// writeFileAtomic (config.ts:317-330): write a `<file>.tmp.<unique>`
-/// sibling, rename over the target, unlink the temp on failure.
-fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
-    let unique = format!(
-        "{:x}-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |span| span.as_nanos()),
-        std::process::id()
-    );
-    let tmp = path.with_file_name(format!(
-        "{}.tmp.{unique}",
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("mulch.config.yaml")
-    ));
-    std::fs::write(&tmp, contents)?;
-    match std::fs::rename(&tmp, path) {
-        Ok(()) => Ok(()),
-        Err(source) => {
-            std::fs::remove_file(&tmp).ok();
-            Err(source)
-        }
-    }
 }
 
 // ---- path + value manipulation (config.ts:180-276) ----

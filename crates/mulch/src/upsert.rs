@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::error::Result;
 use crate::ids::record_id;
 use crate::jsval::{js_dedup_eq, parse_non_negative_number, truthy_str};
-use crate::store_files::atomic_write;
+use crate::store_files::atomic_write_typed;
 
 pub fn find_duplicate<'a, I>(
     registry: &crate::ids::Registry,
@@ -205,7 +205,7 @@ pub fn write_records(
     if records.is_empty() {
         body.clear();
     }
-    atomic_write(path, body.as_bytes())
+    atomic_write_typed(path, body.as_bytes())
 }
 
 /// Assigns the deterministic id at file-write time (reference

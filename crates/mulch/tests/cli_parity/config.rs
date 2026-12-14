@@ -289,3 +289,33 @@ fn config_set_list_knob_is_silent_and_deviation_indented() {
         "version: '1'\ndomains:\n  warren:\n    allowed_types:\n    - convention\n    - pattern\ngovernance:\n  max_entries: 100\n  warn_entries: 150\n  hard_limit: 200\nclassification_defaults:\n  shelf_life:\n    tactical: 14\n    observational: 30\n"
     );
 }
+
+/// `config set` writes through the lib's ONE atomic-write law
+/// (mulch-ccf9): the rename swaps the inode a hard link shares — a
+/// plain in-place `fs::write` would fail this pin.
+#[test]
+fn config_set_writes_through_the_atomic_law() {
+    let ours = init_store("cfg-atomic");
+    let config_path = ours.0.join(".mulch/mulch.config.yaml");
+    let witness = ours.0.join("config-witness");
+    std::fs::hard_link(&config_path, &witness).expect("hard link");
+
+    let our = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "config", "set", "governance.max_entries", "42",
+    ]);
+    assert_eq!(our.code, 0, "{}", our.stderr);
+    // the rewritten config carries the new value...
+    let config = std::fs::read_to_string(&config_path).expect("config");
+    assert!(config.contains("max_entries: 42"), "value landed: {config}");
+    // ...and the sibling link still sees the OLD inode's bytes.
+    let witness_bytes = std::fs::read_to_string(&witness).expect("witness");
+    assert!(!witness_bytes.contains("max_entries: 42"), "the inode swapped");
+    // the scratch is consumed — nothing lingers beside the config
+    let store_dir = std::fs::read_dir(ours.0.join(".mulch")).expect("store dir");
+    assert!(
+        store_dir
+            .filter_map(Result::ok)
+            .all(|entry| !entry.file_name().to_string_lossy().contains(".tmp.")),
+        "no scratch survives the rename"
+    );
+}
