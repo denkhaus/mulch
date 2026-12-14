@@ -78,6 +78,11 @@ existence probes), the methods for IO.
 - A failed write leg names the SCRATCH path, not the target — that is
   `atomic_write`'s existing behaviour (the target was never touched on
   that leg); the rename leg names the target. Doctor inherits it.
+  AMENDED 2026-12-14 (mulch-ccf9): the law is now the public
+  `atomic_write` returning the raw `io::Result`, and the typed store
+  mapping names the TARGET path on BOTH legs — the scratch file is the
+  law's private detail, no longer an error surface of the typed store
+  errors.
 - The rewrite REPLACES the file (new inode), it does not truncate and
   refill: a hard link or an open handle keeps the old bytes, and a
   mode set on the old file does not survive. The old `fs::write` did

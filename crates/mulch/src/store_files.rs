@@ -813,8 +813,10 @@ pub fn atomic_write(path: &Path, body: &[u8]) -> std::io::Result<()> {
 }
 
 /// The typed mapping every store write uses: a failed atomic write is
-/// an [`Error::Write`] naming the TARGET path (the scratch file is the
-/// law's private detail, never an error surface).
+/// an [`Error::Write`] naming the TARGET path on both legs (the
+/// scratch file is the law's private detail and never names a TYPED
+/// store error; the public [`atomic_write`] surfaces raw `io::Error`s,
+/// whose Display may embed it).
 pub(crate) fn atomic_write_typed(path: &Path, body: &[u8]) -> Result<()> {
     atomic_write(path, body).map_err(|source| Error::Write {
         path: path.to_path_buf(),
@@ -1567,7 +1569,13 @@ mod tests {
         // the inode a hard link shares, the scratch name carries the
         // pid (two writers never share one), and a failed rename
         // leaves no scratch behind.
-        let root = std::env::temp_dir().join(format!("mulch-atomic-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "mulch-atomic-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
+        ));
         std::fs::create_dir_all(&root).expect("scratch root");
         let path = root.join("target.yaml");
         std::fs::write(&path, "old\n").expect("seed");

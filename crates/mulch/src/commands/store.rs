@@ -322,9 +322,9 @@ pub(crate) fn read_and_resolve(
 /// The single-id prologue every per-record command opens with: open
 /// the store, check the domain, strict-read the file, resolve the id
 /// (mulch-0fd8 — one seam beside [`open_store`],
-/// [`unknown_domain_failure`] and [`resolve_failure`]). `config_message` select
-/// the unknown-domain and no-store wordings; the future per-record commands
-/// (query family) start here.
+/// [`unknown_domain_failure`] and [`resolve_failure`]). `config_message`
+/// selects the unknown-domain and no-store wordings; the future per-record
+/// commands (query family) start here.
 ///
 /// The CANONICAL domain comes back with the read (mulch-8452): the
 /// addressing table already resolved it, so a caller that writes must
