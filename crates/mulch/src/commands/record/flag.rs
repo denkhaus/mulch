@@ -8,7 +8,7 @@ use mulch::{js_string, record_id, schema, truthy_str};
 use serde_json::{Map, Value};
 
 use crate::cli::RecordArgs;
-use crate::commands::input::{PayloadFlags, comma_list};
+use crate::commands::input::{PayloadFlags, UnusedPositional, comma_list};
 use crate::output::Failure;
 
 /// Builds the canonical JSONL object for the flag path (field order
@@ -31,6 +31,13 @@ pub(super) fn build_record(
         .expect("clap gates --type to the registry");
     let payload: &[String] = &row.payload;
     let flags = PayloadFlags::from_record(args, &record_type);
+
+    // A positional the record cannot use is an error, never a silent
+    // drop (mulch-fa19) — reported before the missing-flag retry,
+    // whose echo would replay the stray value.
+    if let Some(unused) = flags.unused_positional() {
+        return Err(unused_positional_failure(&record_type, &unused));
+    }
 
     // The reference's collectField law: a flag value OR the
     // positional fallback counts only when non-empty — `value ===
@@ -164,6 +171,33 @@ fn ref_validation_failure(subs: &[schema::SubError], hint: &str) -> Failure {
         "record",
         plain,
         format!("{}{joined}. {hint}", schema::VALIDATION_PREFIX),
+    )
+}
+
+/// The unused-positional failure (mulch-fa19): every flag takes one
+/// value, so the extra value behind `--files a b` lands in
+/// `[CONTENT]` — where a type that does not read it dropped the value
+/// without a word. The message names the value and why it is unused.
+fn unused_positional_failure(record_type: &str, unused: &UnusedPositional) -> Failure {
+    let (token, reason) = match unused {
+        UnusedPositional::NoReader { token } => (
+            *token,
+            format!("{record_type} records do not read a positional argument"),
+        ),
+        UnusedPositional::FlagWins { token, field } => (
+            *token,
+            format!(
+                "--{} is given as well and wins over it",
+                field.replace('_', "-")
+            ),
+        ),
+    };
+    Failure::error_line(
+        "record",
+        format_args!(
+            "unused positional argument \"{token}\": {reason}. Every flag takes one value; a \
+             list flag takes commas (--files a,b) or repeats (--dir-anchor a --dir-anchor b)."
+        ),
     )
 }
 

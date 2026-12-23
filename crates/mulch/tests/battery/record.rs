@@ -10,6 +10,11 @@ use serde_json::json;
 
 use super::support::*;
 
+/// The trailing advice of the unused-positional failure (mulch-fa19).
+const UNUSED_POSITIONAL_ADVICE: &str = ". Every flag takes one value; a list flag takes commas \
+                                        (--files a,b) or repeats (--dir-anchor a --dir-anchor \
+                                        b).";
+
 #[test]
 fn batch_mixed_partial_writes_pin_the_semantics() {
     let ours = TempDir::new("mix-ours");
@@ -348,6 +353,151 @@ fn record_auto_create_works_without_the_expertise_dir() {
     );
     let body = read_store_file(&ours.0, "expertise/fresh.jsonl");
     assert!(body.contains("\"title\":\"t\""), "record written: {body}");
+}
+
+/// A positional the record does not read is an error, not a silent
+/// drop with exit 0 (mulch-fa19): the extra value behind a
+/// single-value flag lands in `[CONTENT]`, where a type without a
+/// fallback field — or a fallback field whose own flag is given —
+/// discarded it without a word.
+#[test]
+fn record_rejects_an_unused_positional() {
+    let ours = TempDir::new("unused-pos-ours");
+    let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
+    let _ = run_in(&ours.0, Path::new(mulch_bin()), &["add", "d"]);
+    let advice = UNUSED_POSITIONAL_ADVICE;
+    let cases: [(&str, &[&str], &str); 5] = [
+        (
+            "value behind --files",
+            &[
+                "record",
+                "d",
+                "--type",
+                "reference",
+                "--name",
+                "n",
+                "--description",
+                "d",
+                "--files",
+                "src/a.py",
+                "src/b.py",
+            ],
+            "unused positional argument \"src/b.py\": --description is given as well and \
+             wins over it",
+        ),
+        (
+            "value behind --dir-anchor",
+            &[
+                "record",
+                "d",
+                "--type",
+                "reference",
+                "--name",
+                "n",
+                "--description",
+                "d",
+                "--dir-anchor",
+                "src/a",
+                "src/b",
+            ],
+            "unused positional argument \"src/b\": --description is given as well and wins \
+             over it",
+        ),
+        (
+            "flag-only builtin",
+            &[
+                "record",
+                "d",
+                "--type",
+                "decision",
+                "--title",
+                "t",
+                "--rationale",
+                "r",
+                "stray",
+            ],
+            "unused positional argument \"stray\": decision records do not read a \
+             positional argument",
+        ),
+        (
+            "beside the flag it would feed",
+            &[
+                "record",
+                "d",
+                "--type",
+                "convention",
+                "--content",
+                "text",
+                "stray",
+            ],
+            "unused positional argument \"stray\": --content is given as well and wins \
+             over it",
+        ),
+        (
+            "beside --description",
+            &[
+                "record",
+                "d",
+                "--type",
+                "pattern",
+                "--name",
+                "n",
+                "positional",
+                "--description",
+                "d",
+            ],
+            "unused positional argument \"positional\": --description is given as well \
+             and wins over it",
+        ),
+    ];
+    for (name, args, sentence) in cases {
+        let run = run_in(&ours.0, Path::new(mulch_bin()), args);
+        assert_eq!(run.code, 1, "{name}");
+        assert_eq!(run.stdout, "", "{name}");
+        assert_eq!(run.stderr, format!("Error: {sentence}{advice}\n"), "{name}");
+    }
+    // nothing was written
+    assert_eq!(read_store_file(&ours.0, "expertise/d.jsonl"), "");
+
+    // json carries the bare sentence
+    let json = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "--json",
+        "record",
+        "d",
+        "--type",
+        "decision",
+        "--title",
+        "t",
+        "--rationale",
+        "r",
+        "stray",
+    ]);
+    assert_eq!(json.code, 1);
+    assert_eq!(
+        json.stderr,
+        error_envelope(
+            "record",
+            &format!(
+                "unused positional argument \"stray\": decision records do not read a \
+                 positional argument{advice}"
+            )
+        )
+    );
+
+    // the shorthand itself still works for a type that reads it
+    let shorthand = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "record",
+        "d",
+        "--type",
+        "convention",
+        "the convention text",
+    ]);
+    assert_eq!(shorthand.code, 0, "{}", shorthand.stderr);
+    let body = read_store_file(&ours.0, "expertise/d.jsonl");
+    assert!(
+        body.contains("\"content\":\"the convention text\""),
+        "shorthand stored: {body}"
+    );
 }
 
 #[test]
@@ -1056,11 +1206,13 @@ mod battery_s23_b {
         }
     }
 
-    /// record's content law: `--content` wins over the positional
-    /// shorthand (the adapter's one divergent row, pinned end to end:
-    /// store bytes and ids keyed on the winning value).
+    /// record's content law at the CLI (mulch-fa19): `--content`
+    /// beside the positional shorthand is REJECTED instead of the flag
+    /// silently winning — the positional value would vanish. The
+    /// adapter still resolves the flag first (its unit table pins
+    /// that); the bare positional still feeds the content.
     #[test]
-    fn record_content_flag_wins_over_positional() {
+    fn record_content_flag_beside_positional_is_rejected() {
         let ours = TempDir::new("b2-ours");
         let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
         let _ = run_in(&ours.0, Path::new(mulch_bin()), &["add", "d"]);
@@ -1074,12 +1226,16 @@ mod battery_s23_b {
             "flag-value",
         ];
         let ours_run = run_in(&ours.0, Path::new(mulch_bin()), &both);
-        assert_eq!(ours_run.code, 0);
-        assert!(read_store_file(&ours.0, "expertise/d.jsonl").contains("flag-value"));
-        assert!(
-            !read_store_file(&ours.0, "expertise/d.jsonl").contains("positional-value"),
-            "the flag wins end to end"
+        assert_eq!(ours_run.code, 1);
+        assert_eq!(
+            ours_run.stderr,
+            format!(
+                "Error: unused positional argument \"positional-value\": --content is given as \
+                 well and wins over it{UNUSED_POSITIONAL_ADVICE}\n"
+            )
         );
+        // nothing was written: there is no silent winner
+        assert_eq!(read_store_file(&ours.0, "expertise/d.jsonl"), "");
 
         let positional = ["record", "d", "--type", "convention", "only-positional"];
         let ours_run = run_in(&ours.0, Path::new(mulch_bin()), &positional);
@@ -1205,9 +1361,11 @@ fn record_flag_path_requires_type_after_auto_create() {
 }
 
 /// mulch-e2cf: the positional `[content]` is a type-specific fallback
-/// (convention→content, pattern/reference/guide→description,
-/// failure/decision→dropped) — and it satisfies the missing-flags
-/// check while the Retry echo still renders it as a bare argument.
+/// (convention→content, pattern/reference/guide→description) — and it
+/// satisfies the missing-flags check while the Retry echo still
+/// renders it as a bare argument. failure/decision have no fallback
+/// field: since mulch-fa19 the positional is an error there instead of
+/// a silent drop.
 #[test]
 fn record_positional_is_the_type_specific_fallback() {
     let ours = TempDir::new("e2cf-ours");
@@ -1243,36 +1401,13 @@ fn record_positional_is_the_type_specific_fallback() {
             "--name",
             "ng",
         ],
-        // failure/decision: the positional drops, the flags carry the record
-        &[
-            "record",
-            "df",
-            "content-x",
-            "--type",
-            "failure",
-            "--description",
-            "dd",
-            "--resolution",
-            "rr",
-        ],
-        &[
-            "record",
-            "dd",
-            "content-x",
-            "--type",
-            "decision",
-            "--title",
-            "tt",
-            "--rationale",
-            "ta",
-        ],
     ];
     for args in cases {
         let ours_run = run_in(&ours.0, Path::new(mulch_bin()), args);
         assert_eq!(ours_run.code, 0, "exit {args:?}: {}", ours_run.stderr);
     }
     // the fallback law: content on the convention, description on the
-    // name-bearing families, dropped on failure/decision
+    // name-bearing families
     assert!(read_store_file(&ours.0, "expertise/dc.jsonl").contains("\"content\":\"content-x\""));
     assert!(
         read_store_file(&ours.0, "expertise/dp.jsonl").contains("\"description\":\"content-x\"")
@@ -1283,14 +1418,54 @@ fn record_positional_is_the_type_specific_fallback() {
     assert!(
         read_store_file(&ours.0, "expertise/dg.jsonl").contains("\"description\":\"content-x\"")
     );
-    assert!(
-        !read_store_file(&ours.0, "expertise/df.jsonl").contains("content-x"),
-        "the positional drops for failure"
-    );
-    assert!(
-        !read_store_file(&ours.0, "expertise/dd.jsonl").contains("content-x"),
-        "the positional drops for decision"
-    );
+
+    // failure/decision have no fallback field: the positional is an
+    // error, never a silent drop (mulch-fa19). The flags alone carry
+    // such a record.
+    let dropping: &[(&[&str], &str)] = &[
+        (
+            &[
+                "record",
+                "df",
+                "content-x",
+                "--type",
+                "failure",
+                "--description",
+                "dd",
+                "--resolution",
+                "rr",
+            ],
+            "unused positional argument \"content-x\": failure records do not read a \
+             positional argument",
+        ),
+        (
+            &[
+                "record",
+                "dd",
+                "content-x",
+                "--type",
+                "decision",
+                "--title",
+                "tt",
+                "--rationale",
+                "ta",
+            ],
+            "unused positional argument \"content-x\": decision records do not read a \
+             positional argument",
+        ),
+    ];
+    for (args, sentence) in dropping {
+        let ours_run = run_in(&ours.0, Path::new(mulch_bin()), args);
+        assert_eq!(ours_run.code, 1, "exit {args:?}");
+        assert_eq!(
+            ours_run.stderr,
+            format!("Error: {sentence}{UNUSED_POSITIONAL_ADVICE}\n"),
+            "{args:?}"
+        );
+    }
+    // the auto-created domains exist, the records were never written
+    assert_eq!(read_store_file(&ours.0, "expertise/df.jsonl"), "");
+    assert_eq!(read_store_file(&ours.0, "expertise/dd.jsonl"), "");
     // the fallback satisfies the check; the Retry echo still renders
     // the positional as a bare argument, the missing flag as a pair
     let args = [

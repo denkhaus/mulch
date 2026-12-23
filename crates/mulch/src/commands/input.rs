@@ -8,6 +8,25 @@ use mulch::{js_string, truthy_str};
 
 use crate::cli::{EditArgs, RecordArgs};
 
+/// Why the positional `[CONTENT]` of `record` is given but no field
+/// resolves to it ([`PayloadFlags::unused_positional`], mulch-fa19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnusedPositional<'a> {
+    /// The record type has no positional fallback field.
+    NoReader {
+        /// The positional value.
+        token: &'a str,
+    },
+    /// The fallback field's own flag is given and wins over the
+    /// positional.
+    FlagWins {
+        /// The positional value.
+        token: &'a str,
+        /// The fallback field (`content` or `description`).
+        field: &'static str,
+    },
+}
+
 /// The payload<->flag adapter (mulch-4ee2): the one owner of the six
 /// registry payload fields' CLI flag sources. `record` and `edit`
 /// read payload fields through [`PayloadFlags::get`], so the
@@ -21,8 +40,10 @@ use crate::cli::{EditArgs, RecordArgs};
 /// record's `collectField` value: the flag when given (even empty),
 /// else the positional `[content]` feeding the type's fallback field
 /// (convention→content, pattern/reference/guide→description,
-/// failure/decision→dropped — `positionalFallbackField`,
-/// mulch-e2cf); record then treats empty strings as missing
+/// failure/decision→no fallback field — `positionalFallbackField`,
+/// mulch-e2cf; a positional nothing resolves to is reported through
+/// [`PayloadFlags::unused_positional`], mulch-fa19); record then
+/// treats empty strings as missing
 /// (`value === undefined || value === ""`, mulch-1209). The retry
 /// echo (`buildRetryCommand`) reads flag values alone — the
 /// positional renders as a bare quoted argument, never as a pair.
@@ -132,6 +153,22 @@ impl<'a> PayloadFlags<'a> {
         match self.fallback {
             Some(fallback) if fallback == field => self.get(field).or(self.positional),
             _ => self.get(field),
+        }
+    }
+
+    /// The positional `[CONTENT]` when it was given but no field
+    /// resolves to it (mulch-fa19): the type has no fallback field, or
+    /// the fallback field's own flag is given and wins. The value
+    /// would otherwise vanish without a word. An empty positional is
+    /// not an argument.
+    pub(crate) fn unused_positional(&self) -> Option<UnusedPositional<'a>> {
+        let token = truthy_str(self.positional)?;
+        match self.fallback {
+            None => Some(UnusedPositional::NoReader { token }),
+            Some(field) if self.get(field).is_some() => {
+                Some(UnusedPositional::FlagWins { token, field })
+            }
+            Some(_) => None,
         }
     }
 
@@ -360,5 +397,72 @@ mod payload_flags_tests {
         assert_eq!(comma_list("src/lib.rs,"), ["src/lib.rs"]);
         assert_eq!(comma_list(""), Vec::<String>::new());
         assert_eq!(comma_list(" ,, "), Vec::<String>::new());
+    }
+
+    /// The unused-positional decision table (mulch-fa19): every arm
+    /// and every non-arm of [`PayloadFlags::unused_positional`]. A
+    /// positional the fallback field reads is used; a type without a
+    /// fallback field reports `NoReader`; a fallback flag that is
+    /// given (even empty) wins and reports `FlagWins`.
+    #[test]
+    fn unused_positional_covers_every_arm() {
+        let positional = record_args(&["record", "d", "stray"]);
+
+        // read by the fallback field: used, not reported
+        for reading in ["convention", "pattern", "reference", "guide"] {
+            assert_eq!(
+                PayloadFlags::from_record(&positional, reading).unused_positional(),
+                None,
+                "{reading}"
+            );
+        }
+        // no fallback field: the value would be dropped
+        for dropping in ["failure", "decision"] {
+            assert_eq!(
+                PayloadFlags::from_record(&positional, dropping).unused_positional(),
+                Some(UnusedPositional::NoReader { token: "stray" }),
+                "{dropping}"
+            );
+        }
+        // the fallback field's own flag wins, empty or not
+        let content = record_args(&["record", "d", "stray", "--content", "text"]);
+        assert_eq!(
+            PayloadFlags::from_record(&content, "convention").unused_positional(),
+            Some(UnusedPositional::FlagWins {
+                token: "stray",
+                field: "content",
+            })
+        );
+        let empty_flag = record_args(&["record", "d", "stray", "--content", ""]);
+        assert_eq!(
+            PayloadFlags::from_record(&empty_flag, "convention").unused_positional(),
+            Some(UnusedPositional::FlagWins {
+                token: "stray",
+                field: "content",
+            })
+        );
+        let description = record_args(&["record", "d", "stray", "--description", "text"]);
+        assert_eq!(
+            PayloadFlags::from_record(&description, "pattern").unused_positional(),
+            Some(UnusedPositional::FlagWins {
+                token: "stray",
+                field: "description",
+            })
+        );
+
+        // not an argument: no positional, an empty positional, and
+        // edit's view (no positional at all)
+        let none = record_args(&["record", "d", "--type", "decision", "--title", "t"]);
+        assert_eq!(
+            PayloadFlags::from_record(&none, "decision").unused_positional(),
+            None
+        );
+        let empty = record_args(&["record", "d", "", "--type", "decision", "--title", "t"]);
+        assert_eq!(
+            PayloadFlags::from_record(&empty, "decision").unused_positional(),
+            None
+        );
+        let edit = edit_args(&["edit", "d", "mx-x"]);
+        assert_eq!(PayloadFlags::from_edit(&edit).unused_positional(), None);
     }
 }
