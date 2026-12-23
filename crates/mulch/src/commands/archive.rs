@@ -14,6 +14,7 @@ use std::fmt::Write as _;
 
 use mulch::{LineRecord, resolve_record_id};
 
+use crate::argv::comma_list;
 use crate::cli::GlobalOpts;
 use crate::commands::failure::{now_iso, resolve_failure};
 use crate::commands::store::{open_store, open_store_mut, read_and_resolve, read_domain_records};
@@ -49,7 +50,7 @@ pub(super) fn run(
     // "no IDs").
     let raw_ids: Vec<String> = match (id, records) {
         (Some(single), None) => vec![single.to_string()],
-        (None, Some(raw)) => crate::argv::comma_list(raw),
+        (None, Some(raw)) => comma_list(raw),
         (None, None) => {
             return Err(prologue_failure(
                 opts.json,

@@ -41,8 +41,10 @@ use serde_json::{Map, Value};
 use crate::argv::comma_list;
 use crate::cli::{GlobalOpts, PrimeArgs};
 use crate::commands::active_work::resolve_active_work;
+use crate::commands::failure::ambiguous_positional_failure;
 use crate::commands::git_context::GitContext;
 use crate::commands::hooks_surface::{HookPhase, print_hook_warnings};
+use crate::commands::store::resolve_domain_scope;
 use crate::output::{Failure, print_line};
 
 /// One loaded domain: records plus the file's mtime.
@@ -63,9 +65,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
             .domains
             .get(ambiguous.at)
             .expect("annotate notes an index that exists in the parsed positional (mulch-29cf)");
-        return Err(crate::commands::failure::ambiguous_positional_failure(
-            "prime", ambiguous, token,
-        ));
+        return Err(ambiguous_positional_failure("prime", ambiguous, token));
     }
     let store = crate::commands::store::open_store("prime", true)?;
     let config = store.config();
@@ -129,7 +129,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
     // paths of `--files a b c` land in the `[DOMAINS]...` positional
     // and get the --files syntax hint instead of the generic
     // `mulch add` one.
-    let target_domains = crate::commands::store::resolve_domain_scope(
+    let target_domains = resolve_domain_scope(
         "prime",
         &store,
         &requested_raw,
@@ -200,7 +200,6 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
             last_updated,
         });
     }
-    let store_had_records = loaded.iter().any(|domain| !domain.records.is_empty());
 
     // Effective mode: scoping forces records, explicit flags/config
     // win, --dry-run previews records, else the size threshold.
@@ -284,11 +283,12 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
     }
 
     // A scoped run (--files/--context) that matches nothing in a store
-    // that HAS records: the empty output names the scope instead of
-    // telling the caller no expertise exists (mulch-a303).
+    // that HAS records (any configured domain): the empty output names
+    // the scope instead of telling the caller no expertise exists
+    // (mulch-a303). The store check runs only in this empty path.
     let scoped_empty = files_to_filter.is_some()
-        && store_had_records
-        && loaded.iter().all(|domain| domain.records.is_empty());
+        && loaded.iter().all(|domain| domain.records.is_empty())
+        && store_has_records(&store, opts.allow_unknown_types);
 
     let session_close_config = config
         .prime()
@@ -645,6 +645,23 @@ fn full_mode_output(
 /// nothing in a store that has records (mulch-a303). The Quick
 /// Reference and the record-type table still ride along.
 const NO_FILE_MATCH: &str = "No records match the given files.";
+
+/// Whether ANY configured domain holds at least one record (mulch-a303)
+/// — the store-level half of the scoped-empty message, read only when
+/// the scope already matched nothing. A read failure in an unrelated
+/// domain must not turn a no-match into an error, so it counts as no
+/// records.
+fn store_has_records(store: &StoreFiles, allow_unknown: bool) -> bool {
+    for domain in store.domains() {
+        if store
+            .read_view(&domain, allow_unknown)
+            .is_ok_and(|records| !records.is_empty())
+        {
+            return true;
+        }
+    }
+    false
+}
 
 /// `shouldAutoFlipToManifest`: strict `>` on both thresholds.
 fn should_auto_flip_to_manifest(total_records: usize, total_domains: usize) -> bool {

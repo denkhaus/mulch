@@ -7,6 +7,7 @@
 use mulch::{Error, ResolveError};
 
 use super::store::DomainVerdict;
+use crate::argv::PositionalRole;
 use crate::output::Failure;
 
 /// The current instant as reference-format `recorded_at`
@@ -103,10 +104,9 @@ pub(crate) fn ambiguous_positional_failure(
     ambiguous: &crate::argv::AmbiguousPositional,
     token: &str,
 ) -> Failure {
-    let tail = if ambiguous.role == "domain" {
-        "Place the domain before the flag."
-    } else {
-        "Pass the content as --content, or place it before the flag."
+    let tail = match ambiguous.role {
+        PositionalRole::Domain => "Place the domain before the flag.",
+        PositionalRole::Content => "Pass the content as --content, or place it before the flag.",
     };
     let long = ambiguous.flag.long;
     Failure::error_line(
@@ -114,7 +114,7 @@ pub(crate) fn ambiguous_positional_failure(
         format_args!(
             "ambiguous positional argument \"{token}\" right after {long}: another {long} value \
              or the {}? Write several values as {}. {tail}",
-            ambiguous.role,
+            ambiguous.role.name(),
             ambiguous.flag.hint()
         ),
     )

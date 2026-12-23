@@ -2,6 +2,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::argv::comma_list;
 use crate::cli::{EditArgs, GlobalOpts};
 use crate::commands::input::PayloadFlags;
 use crate::commands::store::locate_record;
@@ -170,10 +171,7 @@ fn set_end_list(record: &mut Map<String, Value>, key: &str, raw: Option<&str>) {
     let Some(items) = raw else {
         return;
     };
-    let parsed: Vec<Value> = crate::argv::comma_list(items)
-        .into_iter()
-        .map(Value::String)
-        .collect();
+    let parsed: Vec<Value> = comma_list(items).into_iter().map(Value::String).collect();
     // Replace-or-append is the same insert for an order-preserving map
     // when the position at line end is the desired one for new keys.
     record.insert(key.into(), Value::Array(parsed));

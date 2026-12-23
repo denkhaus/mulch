@@ -166,6 +166,29 @@ fn audit_resolves_aliases_in_domain_and_ignores() {
     );
     assert_eq!(report["report"]["domains"], serde_json::json!(["dev"]));
     assert_eq!(report["report"]["total_records"], serde_json::json!(10));
+    // an unknown or invalid exclusion is a verdict too (mulch-726f)
+    let unknown = run_in(&ours, Path::new(mulch_bin()), &[
+        "audit",
+        "--ignore-domains",
+        "nope",
+    ]);
+    assert_eq!(unknown.code, 1);
+    assert_eq!(
+        unknown.stderr,
+        "Error: Domain \"nope\" not found in config. Available domains: dev, ops\nHint: Run \
+         `mulch add nope` to create this domain, or check .mulch/mulch.config.yaml\n"
+    );
+    let bad_shape = run_in(&ours, Path::new(mulch_bin()), &[
+        "audit",
+        "--ignore-domains",
+        "src/x.py",
+    ]);
+    assert_eq!(bad_shape.code, 1);
+    assert!(
+        bad_shape.stderr.contains("not a valid domain name"),
+        "{}",
+        bad_shape.stderr
+    );
 }
 
 /// The full JSON report carries the pinned shape (same directory

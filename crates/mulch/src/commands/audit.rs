@@ -20,8 +20,8 @@ use serde_json::{Map, Value};
 
 use crate::argv::comma_list;
 use crate::cli::GlobalOpts;
-use crate::commands::failure::{domain_failure, render_core_error};
-use crate::commands::store::{DomainVerdict, classify_domain, locate_error};
+use crate::commands::failure::render_core_error;
+use crate::commands::store::{locate_error, resolve_address};
 use crate::output::{Failure, failure_envelope, print_json, success_envelope};
 
 /// The no-store sentence (audit.ts `existsSync` gate).
@@ -47,37 +47,20 @@ pub(super) fn run(
         Err(source) => return Err(locate_error("audit", &source)),
     };
 
-    let cli_ignored: Vec<String> = ignore_domains.map_or_else(Vec::new, comma_list);
-
-    // The one addressing seam (mulch-726f, ADR-0006): a configured
-    // domain or a live alias (resolved onto its canonical) scopes the
-    // audit; the failed verdicts word the shared failure (json/ci
-    // envelopes on stderr, exit 1; `--ci` implies the envelope).
+    // The one addressing seam (mulch-726f, ADR-0006): `--domain` and
+    // every `--ignore-domains` name resolve through it (aliases land
+    // on their canonical); the failed verdicts word the shared failure
+    // (json/ci envelopes on stderr, exit 1; `--ci` implies the
+    // envelope).
     let resolved_domain = match domain {
-        Some(name) => match classify_domain(&store, name) {
-            DomainVerdict::Canonical(canonical) | DomainVerdict::AliasOf(canonical) => {
-                Some(canonical)
-            }
-            verdict @ (DomainVerdict::Unknown | DomainVerdict::NotAName) => {
-                // `--ci` implies the json envelope (and the bare
-                // sentence) even without the global flag.
-                let failure = domain_failure(
-                    "audit",
-                    name,
-                    &verdict,
-                    &store.domains(),
-                    opts.json || ci,
-                    None,
-                );
-                if ci && !opts.json {
-                    print_json(&failure.envelope, true);
-                    return Err(Failure::rendered_exit("audit"));
-                }
-                return Err(failure);
-            }
-        },
+        Some(name) => Some(resolve_audit_name(name, &store, opts, ci)?),
         None => None,
     };
+    let ignore_names = ignore_domains.map_or_else(Vec::new, comma_list);
+    let cli_ignored: Vec<String> = ignore_names
+        .iter()
+        .map(|name| resolve_audit_name(name, &store, opts, ci))
+        .collect::<Result<Vec<String>, Failure>>()?;
 
     let now = jiff::Timestamp::now();
     let report =
@@ -117,6 +100,28 @@ pub(super) fn run(
         }
     }
     Ok(())
+}
+
+/// Resolves one audit domain address through the seam (mulch-726f,
+/// ADR-0006): a configured domain or a live alias. A miss renders the
+/// shared failure; with `--ci` (and no global `--json`) the JSON
+/// envelope rides stderr and only the exit contract remains.
+fn resolve_audit_name(
+    name: &str,
+    store: &mulch::StoreFiles,
+    opts: &GlobalOpts,
+    ci: bool,
+) -> Result<String, Failure> {
+    match resolve_address("audit", store, name, opts.json || ci, None) {
+        Ok(canonical) => Ok(canonical),
+        Err(failure) => {
+            if ci && !opts.json {
+                print_json(&failure.envelope, true);
+                return Err(Failure::rendered_exit("audit"));
+            }
+            Err(failure)
+        }
+    }
 }
 
 /// The no-store surface: plain red stderr line, or the JSON error

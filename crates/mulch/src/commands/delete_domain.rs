@@ -7,6 +7,7 @@
 //! EOF cancels instead of blocking (README DEVIATIONS).
 
 use crate::cli::GlobalOpts;
+use crate::commands::failure::domain_failure;
 use crate::commands::input::read_confirmation;
 use crate::commands::store::{DomainVerdict, classify_domain};
 use crate::output::{Failure, print_json, print_line, success_envelope};
@@ -35,7 +36,7 @@ pub(super) fn run(
         DomainVerdict::Canonical(canonical) => canonical,
         verdict
         @ (DomainVerdict::AliasOf(_) | DomainVerdict::Unknown | DomainVerdict::NotAName) => {
-            return Err(crate::commands::failure::domain_failure(
+            return Err(domain_failure(
                 "delete-domain",
                 domain,
                 &verdict,

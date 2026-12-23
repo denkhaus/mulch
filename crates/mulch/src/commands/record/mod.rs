@@ -11,8 +11,9 @@ use mulch::hooks::HookEvent;
 use mulch::truthy_str;
 use serde_json::{Map, Value, json};
 
+use crate::argv::PositionalRole;
 use crate::cli::{GlobalOpts, RecordArgs};
-use crate::commands::failure::now_iso;
+use crate::commands::failure::{ambiguous_positional_failure, now_iso};
 use crate::commands::hooks_surface::{Adopt, HookPhase};
 use crate::commands::record::batch::{read_batch_file, stdin_batch};
 use crate::commands::record::flag::{build_record, evidence_map};
@@ -28,7 +29,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &RecordArgs) -> Result<(), Failure> {
     // (mulch-fa19) and is rejected before any store side effect: no
     // auto-create, no hook.
     if let Some(ambiguous) = &args.ambiguous_positional {
-        let token = if ambiguous.role == "domain" {
+        let token = if ambiguous.role == PositionalRole::Domain {
             args.domain.as_str()
         } else {
             args.content.as_deref().expect(
@@ -36,9 +37,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &RecordArgs) -> Result<(), Failure> {
                  (mulch-fa19)",
             )
         };
-        return Err(crate::commands::failure::ambiguous_positional_failure(
-            "record", ambiguous, token,
-        ));
+        return Err(ambiguous_positional_failure("record", ambiguous, token));
     }
 
     // Phase 1 opens the store LOCK-FREE (mulch-7f49): the reference

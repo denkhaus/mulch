@@ -113,12 +113,33 @@ pub(crate) fn list_flags_advice() -> String {
 
 /// A positional that directly follows the value of a list flag
 /// (mulch-fa19, mulch-29cf).
+///
+/// Which positional the guarded token is: the command names it in the
+/// failure sentence and its way out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PositionalRole {
+    /// The domain positional.
+    Domain,
+    /// The content positional.
+    Content,
+}
+
+impl PositionalRole {
+    /// The user-facing role word.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Domain => "domain",
+            Self::Content => "content",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AmbiguousPositional {
     /// The list flag whose value the positional follows.
     pub(crate) flag: ListFlag,
-    /// Which positional: `domain` or `content`.
-    pub(crate) role: &'static str,
+    /// Which positional the token is.
+    pub(crate) role: PositionalRole,
     /// Which value of the positional (0 for single-valued ones;
     /// `prime`'s `[DOMAINS]...` is a list).
     pub(crate) at:   usize,
@@ -128,24 +149,24 @@ pub(crate) struct AmbiguousPositional {
 struct PositionalRule {
     /// The clap argument id.
     id:   &'static str,
-    /// The user-facing role (`domain` / `content`).
-    role: &'static str,
+    /// The user-facing role.
+    role: PositionalRole,
 }
 
 const RECORD_POSITIONALS: [PositionalRule; 2] = [
     PositionalRule {
         id:   "domain",
-        role: "domain",
+        role: PositionalRole::Domain,
     },
     PositionalRule {
         id:   "content",
-        role: "content",
+        role: PositionalRole::Content,
     },
 ];
 
 const PRIME_POSITIONALS: [PositionalRule; 1] = [PositionalRule {
     id:   "domains",
-    role: "domain",
+    role: PositionalRole::Domain,
 }];
 
 /// The first guarded positional whose index directly follows a list
@@ -408,24 +429,24 @@ mod tests {
             kind: ListKind::Repeat,
         };
         let behind =
-            |flag: ListFlag, role: &'static str| Some(AmbiguousPositional { flag, role, at: 0 });
+            |flag: ListFlag, role: PositionalRole| Some(AmbiguousPositional { flag, role, at: 0 });
         // the content positional, in every list spelling: a separate
         // token, `=`, a comma list, a repeat
         assert_eq!(
             after(&["record", "d", "--files", "src/a.py", "src/b.py"]),
-            behind(files, "content")
+            behind(files, PositionalRole::Content)
         );
         assert_eq!(
             after(&["record", "d", "--files=a.py", "text"]),
-            behind(files, "content")
+            behind(files, PositionalRole::Content)
         );
         assert_eq!(
             after(&["record", "d", "--files", "a,b", "text"]),
-            behind(files, "content")
+            behind(files, PositionalRole::Content)
         );
         assert_eq!(
             after(&["record", "d", "--dir-anchor", "src", "text"]),
-            behind(anchors, "content")
+            behind(anchors, PositionalRole::Content)
         );
         assert_eq!(
             after(&[
@@ -437,7 +458,7 @@ mod tests {
                 "b",
                 "text"
             ]),
-            behind(anchors, "content")
+            behind(anchors, PositionalRole::Content)
         );
         assert_eq!(
             after(&["record", "d", "--tags", "x", "text"]),
@@ -447,13 +468,13 @@ mod tests {
                     long: "--tags",
                     kind: ListKind::CommaList,
                 },
-                "content"
+                PositionalRole::Content,
             )
         );
         // the domain positional rides the rule
         assert_eq!(
             after(&["record", "--files", "a.py", "d"]),
-            behind(files, "domain")
+            behind(files, PositionalRole::Domain)
         );
         // the `--` marker is the caller's own disambiguation
         assert_eq!(
@@ -505,7 +526,7 @@ mod tests {
             after(&["prime", "--files", "src/a.py", "b"]),
             Some(AmbiguousPositional {
                 flag: files,
-                role: "domain",
+                role: PositionalRole::Domain,
                 at:   0,
             })
         );
@@ -513,7 +534,7 @@ mod tests {
             after(&["prime", "dev", "--files", "a.py", "--files", "b.py", "c"]),
             Some(AmbiguousPositional {
                 flag: files,
-                role: "domain",
+                role: PositionalRole::Domain,
                 at:   1,
             })
         );

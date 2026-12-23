@@ -149,8 +149,11 @@ pub(crate) fn classify_domain(store: &mulch::StoreFiles, name: &str) -> DomainVe
     if store.domains().iter().any(|domain| domain == name) {
         return DomainVerdict::Canonical(name.to_string());
     }
-    if store.alias_target_of(name).is_some() {
-        return DomainVerdict::AliasOf(store.resolve_domain(name).to_string());
+    // One walk answers both: a live alias resolves to a different name
+    // (chains end on a configured domain, cycles are rejected at open).
+    let canonical = store.resolve_domain(name);
+    if canonical != name {
+        return DomainVerdict::AliasOf(canonical.to_string());
     }
     if mulch::is_valid_domain(name) {
         DomainVerdict::Unknown
@@ -272,16 +275,14 @@ pub(crate) fn resolve_domain_scope(
 ) -> Result<Vec<String>, Failure> {
     let mut resolved_requested: Vec<String> = Vec::new();
     for name in requested {
-        let hint = not_a_name_hint(name);
-        let canonical = resolve_address(command, store, name, json, Some(&hint))?;
+        let canonical = resolve_scoped(command, store, name, json, not_a_name_hint)?;
         if !resolved_requested.contains(&canonical) {
             resolved_requested.push(canonical);
         }
     }
     let mut resolved_excluded: Vec<String> = Vec::new();
     for name in excluded {
-        let hint = not_a_name_hint(name);
-        let canonical = resolve_address(command, store, name, json, Some(&hint))?;
+        let canonical = resolve_scoped(command, store, name, json, not_a_name_hint)?;
         if !resolved_excluded.contains(&canonical) {
             resolved_excluded.push(canonical);
         }
@@ -304,6 +305,32 @@ pub(crate) fn resolve_domain_scope(
             None,
         )
     })
+}
+
+/// One scope name: the resolution arms pass, a failure renders the
+/// verdict with the command's not-a-name hint computed only when the
+/// name actually is one (mulch-726f).
+fn resolve_scoped(
+    command: &'static str,
+    store: &mulch::StoreFiles,
+    name: &str,
+    json: bool,
+    not_a_name_hint: &dyn Fn(&str) -> String,
+) -> Result<String, Failure> {
+    match classify_domain(store, name) {
+        DomainVerdict::Canonical(canonical) | DomainVerdict::AliasOf(canonical) => Ok(canonical),
+        verdict @ (DomainVerdict::Unknown | DomainVerdict::NotAName) => {
+            let hint = matches!(verdict, DomainVerdict::NotAName).then(|| not_a_name_hint(name));
+            Err(domain_failure(
+                command,
+                name,
+                &verdict,
+                &store.domains(),
+                json,
+                hint.as_deref(),
+            ))
+        }
+    }
 }
 
 /// The READ VIEW's mtime (mulch-7112): the newest file among the
@@ -678,7 +705,7 @@ mod tests {
     #[test]
     fn domain_addressing_commands_delegate_to_the_seam() {
         let sources = [
-            ("audit", include_str!("audit.rs"), "classify_domain"),
+            ("audit", include_str!("audit.rs"), "resolve_address"),
             (
                 "delete_domain",
                 include_str!("delete_domain.rs"),

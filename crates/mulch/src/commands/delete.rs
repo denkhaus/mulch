@@ -8,6 +8,7 @@
 
 use mulch::resolve_record_id;
 
+use crate::argv::comma_list;
 use crate::cli::GlobalOpts;
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
@@ -31,7 +32,7 @@ impl Mode {
         records: Option<&str>,
         all_except: Option<&str>,
     ) -> Result<Self, Failure> {
-        let list = crate::argv::comma_list;
+        let list = comma_list;
         // Plain carries the `Error: ` prefix and lowercase wording;
         // json capitalizes and drops the prefix (reference delete.ts).
         let render = |text: &str| -> String {

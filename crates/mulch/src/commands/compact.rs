@@ -40,6 +40,7 @@ use mulch::stale::{StaleRule, StaleVerdict};
 use mulch::{CompactStrategy, LineRecord, record_summary_value};
 use serde_json::{Map, Value};
 
+use crate::argv::comma_list;
 use crate::cli::{CompactArgs, GlobalOpts};
 use crate::commands::failure::now_iso;
 use crate::commands::hooks_surface::{HookPhase, print_hook_warnings};
@@ -523,7 +524,7 @@ fn apply(opts: &GlobalOpts, args: &CompactArgs, domain: &str) -> Result<(), Fail
     };
 
     let records = read_domain_records("compact", &store, domain, opts.allow_unknown_types)?;
-    let identifiers: Vec<String> = crate::argv::comma_list(raw);
+    let identifiers: Vec<String> = comma_list(raw);
     let mut indices: Vec<usize> = Vec::new();
     for identifier in &identifiers {
         let index = mulch::resolve_record_id(&records, identifier)

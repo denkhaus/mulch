@@ -1066,6 +1066,30 @@ fn prime_scoped_no_match_names_the_scope() {
         "{}",
         matched.stdout
     );
+
+    // the store-level check: --domain dev (empty) with records in rust
+    // still names the scope — the store HAS records (mulch-a303)
+    let two = "version: '1'\ndomains:\n  dev: {}\n  rust: {}\n".to_string() + CONFIG_TAIL;
+    let ours = seeded_store(
+        "scoped-empty-domain",
+        Some(&two),
+        &[("dev", ""), ("rust", seed)],
+        &[],
+    );
+    let scoped = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime", "dev", "--files", "nope.rs",
+    ]);
+    assert_eq!(scoped.code, 0, "{}", scoped.stderr);
+    assert!(
+        scoped.stdout.contains("No records match the given files."),
+        "{}",
+        scoped.stdout
+    );
+    assert!(
+        !scoped.stdout.contains("No expertise recorded yet"),
+        "{}",
+        scoped.stdout
+    );
 }
 
 // ---- mulch-c5c4: the time-law corners ----
