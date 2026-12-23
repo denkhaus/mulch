@@ -40,8 +40,10 @@ use serde_json::{Map, Value};
 
 use crate::cli::{GlobalOpts, PrimeArgs};
 use crate::commands::active_work::resolve_active_work;
+use crate::commands::failure::unknown_domain_line;
 use crate::commands::git_context::GitContext;
 use crate::commands::hooks_surface::{HookPhase, print_hook_warnings};
+use crate::commands::input::comma_list;
 use crate::commands::store::ensure_canonical;
 use crate::output::{Failure, print_line};
 
@@ -112,11 +114,21 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
         .flatten()
         .and_then(|prime| prime.default_mode.clone());
 
+    // A name that cannot be a domain at all is reported before the
+    // membership check (mulch-d9b8): the extra paths of
+    // `--files a b c` land in the `[DOMAINS]...` positional, and the
+    // generic `mulch add` hint would send the caller into
+    // `Invalid domain name`.
+    let available = store.domains();
+    for domain in requested.iter().chain(&excluded) {
+        if !mulch::is_valid_domain(domain) {
+            return Err(not_a_domain_failure(domain, &available, json_mode));
+        }
+    }
     // Unknown-domain validation, requested first, then exclusions.
     // The names are ALREADY canonical (resolved at entry above), so
     // this is the table's check-only arm — no second alias walk
     // (mulch-8452).
-    let available = store.domains();
     for domain in &requested {
         ensure_canonical("prime", &store, domain, json_mode)?;
     }
@@ -170,7 +182,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
         }
         files_to_filter = Some(changed);
     } else if !args.files.is_empty() {
-        files_to_filter = Some(args.files.clone());
+        files_to_filter = Some(file_paths(&args.files));
     }
 
     // Budget: enabled in plain mode unless --no-limit.
@@ -634,6 +646,31 @@ fn should_auto_flip_to_manifest(total_records: usize, total_domains: usize) -> b
 /// failure's envelope already carries the unprefixed sentence).
 fn prime_error(_json_mode: bool, message: &str) -> Failure {
     Failure::error_line("prime", message)
+}
+
+/// The `--files` paths: every occurrence splits on commas, empty
+/// items drop ([`comma_list`]). One path per occurrence stays the law
+/// — extra space-separated values are positionals (mulch-d9b8).
+fn file_paths(files: &[String]) -> Vec<String> {
+    files.iter().flat_map(|list| comma_list(list)).collect()
+}
+
+/// The failure for a requested or excluded name that cannot be a
+/// domain (mulch-d9b8): the unknown-domain sentence, and on the plain
+/// channel a hint naming `--files`' syntax instead of the generic
+/// `mulch add <name>` (which answers `Invalid domain name`).
+fn not_a_domain_failure(domain: &str, available: &[String], json: bool) -> Failure {
+    let line = unknown_domain_line(domain, available);
+    let message = if json {
+        line
+    } else {
+        format!(
+            "Error: {line}\nHint: \"{domain}\" is not a domain name. A file path belongs in \
+             --files: one path per flag (--files a --files b), or comma-separated \
+             (--files a,b)."
+        )
+    };
+    Failure::handled_on_stderr("prime", message)
 }
 
 /// `computeTypeCounts`: first-seen type order (a missing type

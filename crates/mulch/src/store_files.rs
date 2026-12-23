@@ -417,7 +417,7 @@ impl StoreFiles {
     /// when the name is a live alias (the port's write-time invariant,
     /// mulch-8deb), [`Error::Write`] on I/O.
     pub fn register_domain(&mut self, domain: &str) -> Result<()> {
-        if !valid_domain(domain) {
+        if !is_valid_domain(domain) {
             return Err(Error::InvalidDomain {
                 domain: domain.into(),
             });
@@ -693,8 +693,13 @@ fn ensure_parent_dir(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Valid domain names (reference `src/utils/config.ts:204`).
-fn valid_domain(domain: &str) -> bool {
+/// Whether `domain` is a valid domain name (reference
+/// `src/utils/config.ts:204`: `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`, the law
+/// behind [`Error::InvalidDomain`]). A name that fails here can never
+/// be configured, so a caller reporting it as unknown words the
+/// failure for a typo or a misplaced value instead of offering to add
+/// it (mulch-d9b8).
+pub fn is_valid_domain(domain: &str) -> bool {
     let mut chars = domain.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -1381,5 +1386,26 @@ mod tests {
         );
         assert!(!store.domains().iter().any(|domain| domain == "blocked"));
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The domain-name law (`validateDomainName`): the one table for
+    /// the lib predicate (ready's private copy folded, mulch-d9b8).
+    #[test]
+    fn domain_names_follow_the_reference_regex() {
+        for valid in ["d", "dev-loop", "dev_loop", "A1", "9"] {
+            assert!(is_valid_domain(valid), "{valid}");
+        }
+        for invalid in [
+            "",
+            "-d",
+            "_d",
+            "bad name",
+            "d.e",
+            "__proto__",
+            "d/",
+            "src/roster.py",
+        ] {
+            assert!(!is_valid_domain(invalid), "{invalid}");
+        }
     }
 }

@@ -8,7 +8,7 @@ use mulch::{js_string, record_id, schema, truthy_str};
 use serde_json::{Map, Value};
 
 use crate::cli::RecordArgs;
-use crate::commands::input::PayloadFlags;
+use crate::commands::input::{PayloadFlags, comma_list};
 use crate::output::Failure;
 
 /// Builds the canonical JSONL object for the flag path (field order
@@ -266,12 +266,7 @@ fn missing_flags_failure(
 /// Comma list split (raw): `""` and comma-only values split to an
 /// EMPTY list.
 fn split_list(raw: Option<&str>) -> Option<Vec<String>> {
-    raw.map(|text| {
-        text.split(',')
-            .map(|item| item.trim().to_string())
-            .filter(|item| !item.is_empty())
-            .collect()
-    })
+    raw.map(comma_list)
 }
 
 /// The base list props' gate (reference `base.tags.length > 0`):

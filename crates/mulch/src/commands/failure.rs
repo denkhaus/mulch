@@ -20,30 +20,49 @@ pub(crate) fn now_iso() -> String {
 /// hand-wrote a wording per command — nine shapes carried as an enum
 /// before this fold — and ADR-0008 dissolves that duty. ONE shape for
 /// every command: the sentence with the available-list join and the
-/// `(none)` backfill, the add-hint on the plain channel, the bare
+/// `(none)` backfill, the hint on the plain channel, the bare
 /// sentence (no `Error: ` prefix) as the json message, one envelope
-/// law (the handled derivation) throughout.
+/// law (the handled derivation) throughout. The hint offers
+/// `mulch add` only for a name that could be a domain
+/// ([`unknown_domain_hint`]).
 pub(crate) fn unknown_domain_failure(
     command: &str,
     domain: &str,
     available: &[String],
     json: bool,
 ) -> Failure {
+    let line = unknown_domain_line(domain, available);
+    let message = if json {
+        line
+    } else {
+        format!("Error: {line}\nHint: {}", unknown_domain_hint(domain))
+    };
+    Failure::handled_on_stderr(command, message)
+}
+
+/// The one sentence of the unknown-domain failure: the name, the
+/// available-list join and the `(none)` backfill.
+pub(crate) fn unknown_domain_line(domain: &str, available: &[String]) -> String {
     let list = if available.is_empty() {
         "(none)".to_string()
     } else {
         available.join(", ")
     };
-    let one_line = format!("Domain \"{domain}\" not found in config. Available domains: {list}");
-    let message = if json {
-        one_line
+    format!("Domain \"{domain}\" not found in config. Available domains: {list}")
+}
+
+/// The plain-channel hint. `mulch add <name>` is offered only for a
+/// name that could be a domain: following it for a path or another
+/// invalid name answers `Invalid domain name` (mulch-d9b8).
+fn unknown_domain_hint(domain: &str) -> String {
+    if mulch::is_valid_domain(domain) {
+        format!("Run `mulch add {domain}` to create this domain, or check .mulch/mulch.config.yaml")
     } else {
         format!(
-            "Error: {one_line}\nHint: Run `mulch add {domain}` to create this domain, \
-             or check .mulch/mulch.config.yaml"
+            "\"{domain}\" is not a valid domain name (letters, digits, hyphens and \
+             underscores only); check .mulch/mulch.config.yaml"
         )
-    };
-    Failure::handled_on_stderr(command, message)
+    }
 }
 
 /// The shared identifier-resolution failure: the reference's
@@ -209,5 +228,38 @@ mod tests {
             "{}",
             none.message
         );
+    }
+
+    /// The hint follows the name's shape (mulch-d9b8): `mulch add
+    /// <name>` is offered only for a name that could be a domain —
+    /// following it for a path answers `Invalid domain name`. The
+    /// sentence and the json arm are the same for both shapes.
+    #[test]
+    fn unknown_domain_hint_never_offers_to_add_an_invalid_name() {
+        let available = vec!["d".to_string()];
+        let shaped = unknown_domain_failure("query", "nope", &available, false);
+        assert!(
+            shaped
+                .message
+                .contains("Hint: Run `mulch add nope` to create this domain")
+        );
+
+        for name in ["src/roster.py", "d/e", "bad name", "d.e"] {
+            let plain = unknown_domain_failure("query", name, &available, false);
+            assert_eq!(
+                plain.message,
+                format!(
+                    "Error: Domain \"{name}\" not found in config. Available domains: d\n\
+                     Hint: \"{name}\" is not a valid domain name (letters, digits, hyphens \
+                     and underscores only); check .mulch/mulch.config.yaml"
+                ),
+                "{name}"
+            );
+            assert!(!plain.message.contains("mulch add"), "{name}");
+            assert_eq!(
+                unknown_domain_failure("query", name, &available, true).message,
+                format!("Domain \"{name}\" not found in config. Available domains: d")
+            );
+        }
     }
 }

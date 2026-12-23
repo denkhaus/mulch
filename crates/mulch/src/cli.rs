@@ -751,7 +751,8 @@ pub(crate) struct PrimeArgs {
     #[arg(long)]
     pub(crate) context: bool,
 
-    /// Filter records to only those relevant to specified files.
+    /// Filter records to only those relevant to specified files
+    /// (comma-separated, or repeat the flag).
     #[arg(long)]
     pub(crate) files: Vec<String>,
 

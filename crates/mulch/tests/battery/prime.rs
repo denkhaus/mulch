@@ -442,6 +442,106 @@ fn prime_domain_scoping() {
     );
 }
 
+/// `--files` takes several paths as a comma list or as a repeated
+/// flag, with the same list law as `record --files` (mulch-d9b8).
+/// Extra space-separated paths are NOT files: they land in the
+/// `[DOMAINS]...` positional, and a positional that cannot be a
+/// domain names the flag's syntax instead of offering `mulch add
+/// <path>` (which answers `Invalid domain name`).
+#[test]
+fn prime_files_takes_comma_lists_and_repeats() {
+    let ours = prime_store("files-list");
+
+    // both anchors are reached: the file anchor and the directory one
+    for args in [
+        vec!["prime", "--files", "src/lib.rs,docs/readme.md"],
+        vec![
+            "prime",
+            "--files",
+            "src/lib.rs",
+            "--files",
+            "docs/readme.md",
+        ],
+        // an empty item drops out
+        vec![
+            "prime",
+            "--files",
+            "src/lib.rs,",
+            "--files",
+            "docs/readme.md",
+        ],
+    ] {
+        let run = run_in(&ours.0, Path::new(mulch_bin()), &args);
+        assert_eq!(run.code, 0, "{args:?}: {}", run.stderr);
+        assert!(run.stdout.contains("files match"), "{args:?}");
+        assert!(run.stdout.contains("dir anchor"), "{args:?}");
+    }
+    // an empty item must NOT widen the scope: an empty path
+    // suffix-matches every file anchor
+    let trailing = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime",
+        "--files",
+        "docs/readme.md,",
+    ]);
+    assert_eq!(trailing.code, 0, "{}", trailing.stderr);
+    assert!(trailing.stdout.contains("dir anchor"));
+    assert!(
+        !trailing.stdout.contains("files match"),
+        "{}",
+        trailing.stdout
+    );
+
+    // the reported call: the extra paths are positionals
+    let reported = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime",
+        "--files",
+        "src/lib.rs",
+        "src/roster.py",
+        "src/birthday.py",
+    ]);
+    assert_eq!(reported.code, 1);
+    assert_eq!(
+        reported.stderr,
+        "Error: Domain \"src/roster.py\" not found in config. Available domains: dev, \
+         tooling\nHint: \"src/roster.py\" is not a domain name. A file path belongs in \
+         --files: one path per flag (--files a --files b), or comma-separated \
+         (--files a,b).\n"
+    );
+    // the exclusion arm fails the same way
+    let excluded = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime",
+        "--exclude-domain",
+        "src/roster.py",
+    ]);
+    assert_eq!(excluded.code, 1);
+    assert_eq!(excluded.stderr, reported.stderr);
+    // json carries the bare sentence
+    let json = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "--json",
+        "prime",
+        "--files",
+        "src/lib.rs",
+        "src/roster.py",
+    ]);
+    assert_eq!(json.code, 1);
+    assert_eq!(
+        json.stderr,
+        error_envelope(
+            "prime",
+            "Domain \"src/roster.py\" not found in config. Available domains: dev, tooling"
+        )
+    );
+    // a well-formed unknown name keeps the add hint
+    let unknown = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime",
+        "--files",
+        "src/lib.rs",
+        "nope",
+    ]);
+    assert_eq!(unknown.code, 1);
+    assert!(unknown.stderr.contains("Hint: Run `mulch add nope`"));
+}
+
 /// --files (match, no-match, json skip-empty) and --context (outside
 /// git, no changed files plain/json).
 #[test]

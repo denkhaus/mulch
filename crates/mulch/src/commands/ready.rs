@@ -61,7 +61,7 @@ pub(crate) fn run(
         // `getExpertisePath` validates the name per domain, in config
         // order — an invalid configured name aborts the walk before
         // its file is read (probed).
-        if !valid_domain(&domain) {
+        if !mulch::is_valid_domain(&domain) {
             return Err(invalid_domain(&domain));
         }
         // The domain's READ VIEW (mulch-7112): historic alias-named
@@ -149,13 +149,6 @@ fn invalid_domain(domain: &str) -> Failure {
             domain: domain.to_string(),
         }),
     )
-}
-
-/// Reference `validateDomainName` (`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`).
-fn valid_domain(domain: &str) -> bool {
-    let mut chars = domain.chars();
-    matches!(chars.next(), Some(c) if c.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 /// One plain row: `  <id>  <age padded 10><domain padded
@@ -254,16 +247,5 @@ mod tests {
             plain_row("d", &empty_id, "1h ago", "s"),
             "  1h ago    d             [pattern]     s"
         );
-    }
-
-    /// The domain-name law (`validateDomainName`).
-    #[test]
-    fn domain_names_follow_the_reference_regex() {
-        for valid in ["d", "dev-loop", "dev_loop", "A1", "9"] {
-            assert!(valid_domain(valid), "{valid}");
-        }
-        for invalid in ["", "-d", "_d", "bad name", "d.e", "__proto__", "d/"] {
-            assert!(!valid_domain(invalid), "{invalid}");
-        }
     }
 }

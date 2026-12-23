@@ -356,12 +356,15 @@ fn ready_unknown_domain_pins_its_wording() {
             "Domain \"nosuch\" not found in config. Available domains: zeta, mid, alpha"
         )
     );
-    // `--domain=-x` (hyphen value through the `=` form).
+    // `--domain=-x` (hyphen value through the `=` form). A leading
+    // hyphen can never be a domain name, so the hint names that
+    // instead of offering `mulch add -x` (which answers `Invalid
+    // domain name`) — mulch-d9b8.
     let our = run_in(&ours.0, Path::new(mulch_bin()), &["ready", "--domain=-x"]);
     assert_eq!(our.code, 1);
     assert_eq!(
         our.stderr,
-        "Error: Domain \"-x\" not found in config. Available domains: zeta, mid, alpha\nHint: Run `mulch add -x` to create this domain, or check .mulch/mulch.config.yaml\n"
+        "Error: Domain \"-x\" not found in config. Available domains: zeta, mid, alpha\nHint: \"-x\" is not a valid domain name (letters, digits, hyphens and underscores only); check .mulch/mulch.config.yaml\n"
     );
 
     // A config with NO domains: the list is empty, the trailing space
