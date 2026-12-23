@@ -7,8 +7,9 @@ use std::fmt::Write as _;
 use mulch::{js_string, record_id, schema, truthy_str};
 use serde_json::{Map, Value};
 
-use crate::cli::{AmbiguousPositional, RecordArgs};
-use crate::commands::input::{PayloadFlags, UnusedPositional, comma_list};
+use crate::argv::comma_list;
+use crate::cli::RecordArgs;
+use crate::commands::input::{PayloadFlags, UnusedPositional};
 use crate::output::Failure;
 
 /// Builds the canonical JSONL object for the flag path (field order
@@ -194,36 +195,10 @@ fn unused_positional_failure(record_type: &str, unused: &UnusedPositional) -> Fa
             ),
         ),
     };
-    let advice = crate::cli::list_flags_advice();
+    let advice = crate::argv::list_flags_advice();
     Failure::error_line(
         "record",
         format_args!("unused positional argument \"{token}\": {reason}. {advice}"),
-    )
-}
-
-/// The ambiguous-positional failure (mulch-fa19): the value right
-/// behind a list flag's value has two readings, so the command asks
-/// for one of them instead of picking. The hint names how THAT flag
-/// spells several values (the comma lists and the repeatable
-/// `--dir-anchor` differ), the tail names the positional's way out.
-pub(super) fn ambiguous_positional_failure(
-    ambiguous: &AmbiguousPositional,
-    token: &str,
-) -> Failure {
-    let tail = if ambiguous.role == "domain" {
-        "Place the domain before the flag."
-    } else {
-        "Pass the content as --content, or place it before the flag."
-    };
-    let long = ambiguous.flag.long;
-    Failure::error_line(
-        "record",
-        format_args!(
-            "ambiguous positional argument \"{token}\" right after {long}: another {long} value \
-             or the {}? Write several values as {}. {tail}",
-            ambiguous.role,
-            ambiguous.flag.hint()
-        ),
     )
 }
 

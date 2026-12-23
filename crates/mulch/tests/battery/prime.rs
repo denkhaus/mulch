@@ -491,7 +491,9 @@ fn prime_files_takes_comma_lists_and_repeats() {
         trailing.stdout
     );
 
-    // the reported call: the extra paths are positionals
+    // the reported call: the extra paths are positionals, and the
+    // first one directly behind --files is ambiguous (mulch-29cf, the
+    // same argv law as record) — never `mulch add <path>`
     let reported = run_in(&ours.0, Path::new(mulch_bin()), &[
         "prime",
         "--files",
@@ -502,42 +504,76 @@ fn prime_files_takes_comma_lists_and_repeats() {
     assert_eq!(reported.code, 1);
     assert_eq!(
         reported.stderr,
-        "Error: Domain \"src/roster.py\" not found in config. Available domains: dev, \
-         tooling\nHint: \"src/roster.py\" is not a domain name. A file path belongs in \
-         --files: one path per flag (--files a --files b), or comma-separated \
-         (--files a,b).\n"
+        "Error: ambiguous positional argument \"src/roster.py\" right after --files: another \
+         --files value or the domain? Write several values as a comma list (--files a,b) or \
+         repeated (--files a --files b). Place the domain before the flag.\n"
     );
-    // the exclusion arm fails the same way
-    let excluded = run_in(&ours.0, Path::new(mulch_bin()), &[
-        "prime",
-        "--exclude-domain",
-        "src/roster.py",
+    // the bare-name call (mulch-29cf): `b` is a valid domain name, so
+    // the old path offered `mulch add b`
+    let bare = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime", "--files", "a", "b", "c",
     ]);
-    assert_eq!(excluded.code, 1);
-    assert_eq!(excluded.stderr, reported.stderr);
+    assert_eq!(bare.code, 1);
+    assert!(
+        bare.stderr
+            .contains("ambiguous positional argument \"b\" right after --files"),
+        "{}",
+        bare.stderr
+    );
+    assert!(!bare.stderr.contains("mulch add"));
     // json carries the bare sentence
     let json = run_in(&ours.0, Path::new(mulch_bin()), &[
-        "--json",
-        "prime",
-        "--files",
-        "src/lib.rs",
-        "src/roster.py",
+        "--json", "prime", "--files", "a", "b",
     ]);
     assert_eq!(json.code, 1);
     assert_eq!(
         json.stderr,
         error_envelope(
             "prime",
+            "ambiguous positional argument \"b\" right after --files: another --files value \
+             or the domain? Write several values as a comma list (--files a,b) or repeated \
+             (--files a --files b). Place the domain before the flag."
+        )
+    );
+    // the exclusion arm keeps the not-a-domain hint
+    let excluded = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime",
+        "--exclude-domain",
+        "src/roster.py",
+    ]);
+    assert_eq!(excluded.code, 1);
+    assert_eq!(
+        excluded.stderr,
+        "Error: Domain \"src/roster.py\" not found in config. Available domains: dev, \
+         tooling\nHint: \"src/roster.py\" is not a domain name. A file path belongs in \
+         --files: one path per flag (--files a --files b), or comma-separated \
+         (--files a,b).\n"
+    );
+    // not behind a list flag: the not-a-domain verdict and its json arm
+    let not_a_name = run_in(&ours.0, Path::new(mulch_bin()), &["prime", "src/roster.py"]);
+    assert_eq!(not_a_name.code, 1);
+    assert_eq!(
+        not_a_name.stderr,
+        "Error: Domain \"src/roster.py\" not found in config. Available domains: dev, \
+         tooling\nHint: \"src/roster.py\" is not a domain name. A file path belongs in \
+         --files: one path per flag (--files a --files b), or comma-separated \
+         (--files a,b).\n"
+    );
+    let json_not_a_name = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "--json",
+        "prime",
+        "src/roster.py",
+    ]);
+    assert_eq!(json_not_a_name.code, 1);
+    assert_eq!(
+        json_not_a_name.stderr,
+        error_envelope(
+            "prime",
             "Domain \"src/roster.py\" not found in config. Available domains: dev, tooling"
         )
     );
     // a well-formed unknown name keeps the add hint
-    let unknown = run_in(&ours.0, Path::new(mulch_bin()), &[
-        "prime",
-        "--files",
-        "src/lib.rs",
-        "nope",
-    ]);
+    let unknown = run_in(&ours.0, Path::new(mulch_bin()), &["prime", "nope"]);
     assert_eq!(unknown.code, 1);
     assert!(unknown.stderr.contains("Hint: Run `mulch add nope`"));
 

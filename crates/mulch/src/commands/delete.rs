@@ -31,12 +31,7 @@ impl Mode {
         records: Option<&str>,
         all_except: Option<&str>,
     ) -> Result<Self, Failure> {
-        let list = |raw: &str| -> Vec<String> {
-            raw.split(',')
-                .map(|item| item.trim().to_string())
-                .filter(|item| !item.is_empty())
-                .collect()
-        };
+        let list = crate::argv::comma_list;
         // Plain carries the `Error: ` prefix and lowercase wording;
         // json capitalizes and drops the prefix (reference delete.ts).
         let render = |text: &str| -> String {

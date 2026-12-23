@@ -92,6 +92,34 @@ pub(crate) fn invalid_domain_name_failure(command: &str, domain: &str) -> Failur
     )
 }
 
+/// The ambiguous-positional failure (mulch-fa19, mulch-29cf): the value
+/// right behind a list flag's value has two readings — another list
+/// value or the positional — so the command asks for one of them
+/// instead of picking. The hint names how THAT flag spells several
+/// values (the comma lists and the repeatable `--dir-anchor` differ),
+/// the tail names the positional's way out.
+pub(crate) fn ambiguous_positional_failure(
+    command: &str,
+    ambiguous: &crate::argv::AmbiguousPositional,
+    token: &str,
+) -> Failure {
+    let tail = if ambiguous.role == "domain" {
+        "Place the domain before the flag."
+    } else {
+        "Pass the content as --content, or place it before the flag."
+    };
+    let long = ambiguous.flag.long;
+    Failure::error_line(
+        command,
+        format_args!(
+            "ambiguous positional argument \"{token}\" right after {long}: another {long} value \
+             or the {}? Write several values as {}. {tail}",
+            ambiguous.role,
+            ambiguous.flag.hint()
+        ),
+    )
+}
+
 /// The shared identifier-resolution failure: the reference's
 /// not-found and ambiguous texts (identical across the record
 /// commands; `command` selects the envelope's command field).

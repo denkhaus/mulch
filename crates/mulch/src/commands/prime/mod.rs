@@ -38,11 +38,11 @@ use mulch::render::estimate_record_text;
 use mulch::{Config, Governance, StoreFiles};
 use serde_json::{Map, Value};
 
+use crate::argv::comma_list;
 use crate::cli::{GlobalOpts, PrimeArgs};
 use crate::commands::active_work::resolve_active_work;
 use crate::commands::git_context::GitContext;
 use crate::commands::hooks_surface::{HookPhase, print_hook_warnings};
-use crate::commands::input::comma_list;
 use crate::output::{Failure, print_line};
 
 /// One loaded domain: records plus the file's mtime.
@@ -54,6 +54,19 @@ struct Loaded {
 
 /// Runs `prime` against the store at the current directory.
 pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
+    // A `[DOMAINS]...` token directly behind a `--files` value is
+    // ambiguous (mulch-29cf, the same argv law as record): `--files a
+    // b` reads as two files and as "a file, then the domain". Rejected
+    // before any store read.
+    if let Some(ambiguous) = &args.ambiguous_positional {
+        let token = args
+            .domains
+            .get(ambiguous.at)
+            .expect("annotate notes an index that exists in the parsed positional (mulch-29cf)");
+        return Err(crate::commands::failure::ambiguous_positional_failure(
+            "prime", ambiguous, token,
+        ));
+    }
     let store = crate::commands::store::open_store("prime", true)?;
     let config = store.config();
     let registry = store.registry();

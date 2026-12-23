@@ -18,9 +18,9 @@ use mulch::StoreLocation;
 use mulch::audit::{AuditReport, SuggestAction, SuggestPayload, floor_pct};
 use serde_json::{Map, Value};
 
+use crate::argv::comma_list;
 use crate::cli::GlobalOpts;
 use crate::commands::failure::{domain_failure, render_core_error};
-use crate::commands::input::comma_list;
 use crate::commands::store::{DomainVerdict, classify_domain, locate_error};
 use crate::output::{Failure, failure_envelope, print_json, success_envelope};
 

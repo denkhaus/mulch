@@ -170,10 +170,9 @@ fn set_end_list(record: &mut Map<String, Value>, key: &str, raw: Option<&str>) {
     let Some(items) = raw else {
         return;
     };
-    let parsed: Vec<Value> = items
-        .split(',')
-        .filter(|item| !item.trim().is_empty())
-        .map(|item| Value::String(item.trim().to_string()))
+    let parsed: Vec<Value> = crate::argv::comma_list(items)
+        .into_iter()
+        .map(Value::String)
         .collect();
     // Replace-or-append is the same insert for an order-preserving map
     // when the position at line end is the desired one for new keys.

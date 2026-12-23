@@ -195,18 +195,6 @@ pub(crate) fn read_confirmation() -> std::io::Result<String> {
     Ok(buffer)
 }
 
-/// The comma-list law of the list flags (`record --files`,
-/// `record --tags`, `prime --files`): items split on commas, trimmed,
-/// empty items dropped — `""` and comma-only values yield an EMPTY
-/// list. An empty item is never a path or a tag: as a changed file it
-/// suffix-matches every anchor (mulch-d9b8).
-pub(crate) fn comma_list(raw: &str) -> Vec<String> {
-    raw.split(',')
-        .map(|item| item.trim().to_string())
-        .filter(|item| !item.is_empty())
-        .collect()
-}
-
 #[cfg(test)]
 mod payload_flags_tests {
     use super::*;
@@ -385,18 +373,6 @@ mod payload_flags_tests {
         let flags = PayloadFlags::from_edit(&args);
         assert_eq!(flags.get("name"), Some(""));
         assert_eq!(flags.resolved("name"), Some(""));
-    }
-
-    /// One law for every list flag: split on commas, trim, drop the
-    /// empty items. An empty item as a changed file suffix-matches
-    /// every anchor, so the drop is what keeps the scope narrow.
-    #[test]
-    fn comma_list_drops_empty_items() {
-        assert_eq!(comma_list("a,b"), ["a", "b"]);
-        assert_eq!(comma_list(" a , b "), ["a", "b"]);
-        assert_eq!(comma_list("src/lib.rs,"), ["src/lib.rs"]);
-        assert_eq!(comma_list(""), Vec::<String>::new());
-        assert_eq!(comma_list(" ,, "), Vec::<String>::new());
     }
 
     /// The unused-positional decision table (mulch-fa19): every arm

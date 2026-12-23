@@ -15,7 +15,7 @@ use crate::cli::{GlobalOpts, RecordArgs};
 use crate::commands::failure::now_iso;
 use crate::commands::hooks_surface::{Adopt, HookPhase};
 use crate::commands::record::batch::{read_batch_file, stdin_batch};
-use crate::commands::record::flag::{ambiguous_positional_failure, build_record, evidence_map};
+use crate::commands::record::flag::{build_record, evidence_map};
 use crate::commands::record::report::{RecordAction, report_record_action, skip_advisory};
 use crate::output::{Failure, print_line};
 
@@ -32,11 +32,13 @@ pub(super) fn run(opts: &GlobalOpts, args: &RecordArgs) -> Result<(), Failure> {
             args.domain.as_str()
         } else {
             args.content.as_deref().expect(
-                "annotate_record_positional notes a role only when that positional was parsed \
+                "argv::annotate notes a role only when that positional was parsed \
                  (mulch-fa19)",
             )
         };
-        return Err(ambiguous_positional_failure(ambiguous, token));
+        return Err(crate::commands::failure::ambiguous_positional_failure(
+            "record", ambiguous, token,
+        ));
     }
 
     // Phase 1 opens the store LOCK-FREE (mulch-7f49): the reference

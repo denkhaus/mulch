@@ -47,13 +47,9 @@ pub(super) fn run(
     // Mode exclusivity: exactly one of positional id / --records, and
     // the list form drops empty items (commas/whitespace only is
     // "no IDs").
-    let raw_ids: Vec<&str> = match (id, records) {
-        (Some(single), None) => vec![single],
-        (None, Some(raw)) => raw
-            .split(',')
-            .map(str::trim)
-            .filter(|item| !item.is_empty())
-            .collect(),
+    let raw_ids: Vec<String> = match (id, records) {
+        (Some(single), None) => vec![single.to_string()],
+        (None, Some(raw)) => crate::argv::comma_list(raw),
         (None, None) => {
             return Err(prologue_failure(
                 opts.json,

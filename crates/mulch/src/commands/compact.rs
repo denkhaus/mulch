@@ -523,11 +523,7 @@ fn apply(opts: &GlobalOpts, args: &CompactArgs, domain: &str) -> Result<(), Fail
     };
 
     let records = read_domain_records("compact", &store, domain, opts.allow_unknown_types)?;
-    let identifiers: Vec<&str> = raw
-        .split(',')
-        .map(str::trim)
-        .filter(|id| !id.is_empty())
-        .collect();
+    let identifiers: Vec<String> = crate::argv::comma_list(raw);
     let mut indices: Vec<usize> = Vec::new();
     for identifier in &identifiers {
         let index = mulch::resolve_record_id(&records, identifier)

@@ -6,6 +6,8 @@
 
 use clap::{Args, Parser, Subcommand};
 
+use crate::argv::AmbiguousPositional;
+
 /// Reference-compatible global options.
 #[derive(Debug, Args)]
 pub(crate) struct GlobalOpts {
@@ -346,10 +348,9 @@ pub(crate) struct RecordArgs {
     pub(crate) content: Option<String>,
 
     /// A positional of `record` that directly follows the value of a
-    /// list flag — set after parsing
-    /// ([`crate::cli::annotate_record_positional`], mulch-fa19):
-    /// `--files a b` reads as two files and as "a file, then the
-    /// content".
+    /// list flag — set after parsing ([`crate::argv::annotate`],
+    /// mulch-fa19): `--files a b` reads as two files and as "a file,
+    /// then the content".
     #[arg(skip)]
     pub(crate) ambiguous_positional: Option<AmbiguousPositional>,
 
@@ -787,6 +788,13 @@ pub(crate) struct PrimeArgs {
     /// domain, tokens) without rendering content.
     #[arg(long = "dry-run")]
     pub(crate) dry_run: bool,
+
+    /// A `[DOMAINS]...` token that directly follows the value of
+    /// `--files` — set after parsing ([`crate::argv::annotate`],
+    /// mulch-29cf): `--files a b` reads as two files and as "a file,
+    /// then the domain".
+    #[arg(skip)]
+    pub(crate) ambiguous_positional: Option<AmbiguousPositional>,
 }
 
 /// Flags of `mulch onboard` (reference surface, onboard.ts:354-361).
@@ -1006,8 +1014,11 @@ pub(crate) struct DynamicFlags {
 /// custom_types config is broken (the global config-error surface
 /// renders it — the same failure `open_store` would raise, earlier,
 /// like the reference's registry init).
-pub(crate) fn augment(command: &mut clap::Command) -> Result<DynamicFlags, crate::output::Failure> {
-    let Some(sub) = invoked_subcommand() else {
+pub(crate) fn augment(
+    command: &mut clap::Command,
+    argv: &[std::ffi::OsString],
+) -> Result<DynamicFlags, crate::output::Failure> {
+    let Some(sub) = crate::argv::invoked_subcommand(argv) else {
         return Ok(DynamicFlags::default());
     };
     if !AUGMENTED.iter().any(|row| row.sub == sub) {
@@ -1164,326 +1175,11 @@ pub(crate) fn inject_dynamic(cli: &mut Cli, matches: &clap::ArgMatches, dynamic:
     }
 }
 
-/// How a list flag of `record` spells several values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ListKind {
-    /// One value per occurrence, commas inside it (a repeat is a clap
-    /// conflict).
-    CommaList,
-    /// Repeatable, one value per occurrence.
-    Repeat,
-}
-
-impl ListKind {
-    /// The ambiguity failure's hint for a flag of this kind.
-    fn hint(self, long: &str) -> String {
-        match self {
-            Self::CommaList => format!("a comma list ({long} a,b)"),
-            Self::Repeat => format!("repeats ({long} a {long} b)"),
-        }
-    }
-}
-
-/// One list flag of `record`: a bare token right behind its value has
-/// two readings — another value, or the positional that follows
-/// (mulch-fa19).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ListFlag {
-    /// The clap argument id.
-    pub(crate) id:   &'static str,
-    /// The long flag as the user spells it.
-    pub(crate) long: &'static str,
-    /// How this flag spells several values.
-    pub(crate) kind: ListKind,
-}
-
-impl ListFlag {
-    /// How this flag spells several values.
-    pub(crate) fn hint(&self) -> String {
-        self.kind.hint(self.long)
-    }
-}
-
-/// The list flags of `record`.
-pub(crate) const RECORD_LIST_FLAGS: [ListFlag; 5] = [
-    ListFlag {
-        id:   "files",
-        long: "--files",
-        kind: ListKind::CommaList,
-    },
-    ListFlag {
-        id:   "tags",
-        long: "--tags",
-        kind: ListKind::CommaList,
-    },
-    ListFlag {
-        id:   "relates_to",
-        long: "--relates-to",
-        kind: ListKind::CommaList,
-    },
-    ListFlag {
-        id:   "supersedes",
-        long: "--supersedes",
-        kind: ListKind::CommaList,
-    },
-    ListFlag {
-        id:   "dir_anchors",
-        long: "--dir-anchor",
-        kind: ListKind::Repeat,
-    },
-];
-
-/// The advice of the unused-positional failure, derived from the one
-/// table: every flag takes one value, and the list flags' spellings
-/// are named where they are declared.
-pub(crate) fn list_flags_advice() -> String {
-    let comma = RECORD_LIST_FLAGS
-        .iter()
-        .find(|flag| flag.kind == ListKind::CommaList)
-        .expect("a comma list flag is declared");
-    let repeat = RECORD_LIST_FLAGS
-        .iter()
-        .find(|flag| flag.kind == ListKind::Repeat)
-        .expect("a repeatable flag is declared");
-    format!(
-        "Every flag takes one value; a list flag takes commas ({} a,b) or repeats ({} a {} b).",
-        comma.long, repeat.long, repeat.long
-    )
-}
-
-/// A positional of `record` that directly follows the value of a list
-/// flag (mulch-fa19).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct AmbiguousPositional {
-    /// The list flag whose value the positional follows.
-    pub(crate) flag: ListFlag,
-    /// Which positional: `domain` or `content`.
-    pub(crate) role: &'static str,
-}
-
-/// Notes on the parsed args a positional of `record` that directly
-/// follows the value of a list flag (mulch-fa19): `--files a b` reads
-/// as two files and as "a file, then the content"; `--files a greeter`
-/// as two files or as "a file, then the domain". Clap's index model
-/// (every switch, flag and value counts one index, comma-split values
-/// included) separates that constellation from every legal order. A
-/// `--` marker is the caller's own disambiguation and suspends the
-/// rule ([`has_positional_marker`]).
-pub(crate) fn annotate_record_positional(
-    cli: &mut Cli,
-    matches: &clap::ArgMatches,
-    explicit_marker: bool,
-) {
-    if explicit_marker {
-        return;
-    }
-    let Some(sub_matches) = matches.subcommand_matches("record") else {
-        return;
-    };
-    let Some(Command::Record(args)) = cli.command.as_mut() else {
-        return;
-    };
-    args.ambiguous_positional = ["domain", "content"].into_iter().find_map(|role| {
-        let index = sub_matches.index_of(role)?;
-        let flag = RECORD_LIST_FLAGS.iter().find(|flag| {
-            sub_matches
-                .indices_of(flag.id)
-                .is_some_and(|mut indices| indices.any(|value| value + 1 == index))
-        })?;
-        Some(AmbiguousPositional { flag: *flag, role })
-    });
-}
-
-/// Whether argv carries the `--` marker: everything after it is a
-/// positional by the caller's intent.
-pub(crate) fn has_positional_marker<I>(tokens: I) -> bool
-where
-    I: IntoIterator<Item = std::ffi::OsString>,
-{
-    tokens.into_iter().any(|token| token == "--")
-}
-
-/// Global flags that take a separate value token. The reference's
-/// only value-taking global today is `--format <format>`
-/// (cli.ts:130); `--format=x` carries its value inline and needs no
-/// skip.
-const VALUE_TAKING_GLOBALS: [&str; 1] = ["format"];
-
-/// The first non-flag argv token (the subcommand position). Boolean
-/// globals skip as-is; a [`VALUE_TAKING_GLOBALS`] long flag without
-/// `=` also swallows its value token, so `--format compact record`
-/// still resolves to `record`. `args_os` + lossy conversion: a
-/// non-UTF-8 argv must fall through to clap's parse error, not
-/// panic in the pre-parse scan.
-fn invoked_subcommand() -> Option<String> {
-    subcommand_from_argv(std::env::args_os().skip(1))
-}
-
-/// The scan law over an arbitrary token stream: skip flag tokens
-/// (any token starting with `-`); a bare long flag naming a
-/// value-taking global skips the next token too; the first
-/// non-flag token is the subcommand.
-fn subcommand_from_argv<I>(tokens: I) -> Option<String>
-where
-    I: Iterator<Item = std::ffi::OsString>,
-{
-    let mut tokens = tokens.peekable();
-    while let Some(token) = tokens.next() {
-        let token = token.to_string_lossy();
-        let Some(long) = token.strip_prefix("--") else {
-            if token.starts_with('-') {
-                continue;
-            }
-            return Some(token.into_owned());
-        };
-        if long.contains('=') {
-            continue;
-        }
-        if VALUE_TAKING_GLOBALS.contains(&long) {
-            tokens.next();
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod dynamic_flag_tests {
     use clap::CommandFactory as _;
 
     use super::*;
-
-    /// Parses `argv` as a `mulch` invocation and returns the note
-    /// [`annotate_record_positional`] leaves on the record args.
-    fn annotated(argv: &[&str], explicit_marker: bool) -> Option<AmbiguousPositional> {
-        use clap::FromArgMatches as _;
-
-        let matches = Cli::command()
-            .try_get_matches_from(std::iter::once("mulch").chain(argv.iter().copied()))
-            .expect("argv parses");
-        let mut cli = Cli::from_arg_matches(&matches).expect("args derive");
-        annotate_record_positional(&mut cli, &matches, explicit_marker);
-        match cli.command {
-            Some(Command::Record(args)) => args.ambiguous_positional,
-            _ => panic!("argv must parse as a record invocation"),
-        }
-    }
-
-    /// The ambiguity rule (mulch-fa19): a positional directly behind
-    /// a list flag's value is noted — `[CONTENT]` and the required
-    /// `DOMAIN` alike, in every spelling of the list (a separate
-    /// token, `=`, a comma list, a repeat) — every other order stays
-    /// free, and the `--` marker suspends the rule.
-    #[test]
-    fn positional_behind_a_list_flag_value_is_ambiguous() {
-        use std::ffi::OsString;
-
-        let after = |argv: &[&str]| annotated(argv, false);
-        let files = ListFlag {
-            id:   "files",
-            long: "--files",
-            kind: ListKind::CommaList,
-        };
-        let anchors = ListFlag {
-            id:   "dir_anchors",
-            long: "--dir-anchor",
-            kind: ListKind::Repeat,
-        };
-        let behind = |flag: ListFlag, role: &'static str| Some(AmbiguousPositional { flag, role });
-        // the content positional, in every list spelling: a separate
-        // token, `=`, a comma list, a repeat
-        assert_eq!(
-            after(&["record", "d", "--files", "src/a.py", "src/b.py"]),
-            behind(files, "content")
-        );
-        assert_eq!(
-            after(&["record", "d", "--files=a.py", "text"]),
-            behind(files, "content")
-        );
-        assert_eq!(
-            after(&["record", "d", "--files", "a,b", "text"]),
-            behind(files, "content")
-        );
-        assert_eq!(
-            after(&["record", "d", "--dir-anchor", "src", "text"]),
-            behind(anchors, "content")
-        );
-        assert_eq!(
-            after(&[
-                "record",
-                "d",
-                "--dir-anchor",
-                "a",
-                "--dir-anchor",
-                "b",
-                "text"
-            ]),
-            behind(anchors, "content")
-        );
-        assert_eq!(
-            after(&["record", "d", "--tags", "x", "text"]),
-            behind(
-                ListFlag {
-                    id:   "tags",
-                    long: "--tags",
-                    kind: ListKind::CommaList,
-                },
-                "content"
-            )
-        );
-        // the domain positional rides the rule
-        assert_eq!(
-            after(&["record", "--files", "a.py", "d"]),
-            behind(files, "domain")
-        );
-        // the `--` marker is the caller's own disambiguation
-        assert_eq!(
-            annotated(&["record", "d", "--files", "a.py", "--", "text"], true),
-            None
-        );
-        assert!(has_positional_marker(
-            ["record", "d", "--", "text"].map(OsString::from)
-        ));
-        assert!(!has_positional_marker(
-            ["record", "d", "text"].map(OsString::from)
-        ));
-        // every other order is free
-        for free in [
-            &["record", "d", "text", "--files", "a"][..],
-            &[
-                "record",
-                "d",
-                "--files",
-                "a",
-                "--type",
-                "convention",
-                "text",
-            ][..],
-            &["record", "d", "--type", "convention", "text"][..],
-            &["record", "d", "--name", "n", "text"][..],
-            &["record", "d", "--files", "a"][..],
-            &["record", "d", "--content", "c"][..],
-        ] {
-            assert_eq!(after(free), None, "{free:?}");
-        }
-    }
-
-    /// The hints and the advice come from the one table.
-    #[test]
-    fn list_flag_hints_follow_the_kind() {
-        assert_eq!(
-            ListKind::CommaList.hint("--files"),
-            "a comma list (--files a,b)"
-        );
-        assert_eq!(
-            ListKind::Repeat.hint("--dir-anchor"),
-            "repeats (--dir-anchor a --dir-anchor b)"
-        );
-        assert_eq!(
-            list_flags_advice(),
-            "Every flag takes one value; a list flag takes commas (--files a,b) or repeats \
-             (--dir-anchor a --dir-anchor b)."
-        );
-    }
 
     /// The declared-flag lists are the drift pins for the dynamic
     /// custom-flag registration: every long flag the derive actually
@@ -1513,87 +1209,5 @@ mod dynamic_flag_tests {
                 );
             }
         }
-    }
-
-    /// The pre-parse's drift pin: a top-level arg that takes a value
-    /// must be listed in [`VALUE_TAKING_GLOBALS`], or its value token
-    /// would swallow the subcommand position, skip augmentation, and
-    /// send a registry-gated `--type` to the flag path's `expect`
-    /// (the law pinned against the reference's `--format compact
-    /// record ... --type <custom>`, which records fine).
-    #[test]
-    fn value_taking_globals_are_listed() {
-        let command = Cli::command();
-        let unlisted: Vec<String> = command
-            .get_arguments()
-            .filter(|arg| {
-                matches!(
-                    arg.get_action(),
-                    clap::ArgAction::Set | clap::ArgAction::Append
-                )
-            })
-            .filter_map(clap::Arg::get_long_and_visible_aliases)
-            .flatten()
-            .map(std::string::ToString::to_string)
-            .filter(|long| !VALUE_TAKING_GLOBALS.contains(&long.as_str()))
-            .collect();
-        assert!(
-            unlisted.is_empty(),
-            "top-level --{unlisted:?} takes a value but the pre-parse does not skip it"
-        );
-    }
-
-    /// The scan law over synthetic argv: value-taking globals
-    /// (`--format <val>`), inline `--format=val`, boolean globals,
-    /// and the no-subcommand tail.
-    #[test]
-    fn subcommand_scan_skips_value_taking_globals() {
-        use std::ffi::OsString;
-        let argv = |parts: &[&str]| {
-            parts
-                .iter()
-                .map(OsString::from)
-                .collect::<Vec<_>>()
-                .into_iter()
-        };
-        assert_eq!(
-            subcommand_from_argv(argv(&["--format", "compact", "record", "dev"])),
-            Some("record".into())
-        );
-        assert_eq!(
-            subcommand_from_argv(argv(&["--format=compact", "record", "dev"])),
-            Some("record".into())
-        );
-        assert_eq!(
-            subcommand_from_argv(argv(&["--json", "-q", "edit", "dev", "mx-1"])),
-            Some("edit".into())
-        );
-        // a flag after the subcommand never reaches the scan
-        assert_eq!(
-            subcommand_from_argv(argv(&["record", "--format", "compact"])),
-            Some("record".into())
-        );
-        // value flag with no subcommand after it: clap owns the error
-        assert_eq!(subcommand_from_argv(argv(&["--format", "compact"])), None);
-    }
-
-    /// A non-UTF-8 argv token falls through lossy: a flag-ish one is
-    /// skipped, a positional one resolves lossily — the parse error
-    /// stays clap's.
-    #[cfg(unix)]
-    #[test]
-    fn subcommand_scan_takes_non_utf8_lossy() {
-        use std::ffi::OsString;
-        use std::os::unix::ffi::OsStringExt as _;
-        let flagish = OsString::from_vec(vec![0x2d, 0xff, 0x2d, 0xff]);
-        assert_eq!(
-            subcommand_from_argv([flagish, "record".into()].into_iter()),
-            Some("record".into())
-        );
-        let positional = OsString::from_vec(vec![0xff, 0xfe]);
-        assert_eq!(
-            subcommand_from_argv([positional].into_iter()),
-            Some("\u{fffd}\u{fffd}".into())
-        );
     }
 }
