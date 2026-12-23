@@ -540,6 +540,23 @@ fn prime_files_takes_comma_lists_and_repeats() {
     ]);
     assert_eq!(unknown.code, 1);
     assert!(unknown.stderr.contains("Hint: Run `mulch add nope`"));
+
+    // requested before exclusions across BOTH checks: an unknown
+    // requested name is reported before an invalid exclusion
+    let ordered = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime",
+        "nope",
+        "--exclude-domain",
+        "src/x.py",
+    ]);
+    assert_eq!(ordered.code, 1);
+    assert!(
+        ordered
+            .stderr
+            .starts_with("Error: Domain \"nope\" not found in config."),
+        "{}",
+        ordered.stderr
+    );
 }
 
 /// --files (match, no-match, json skip-empty) and --context (outside

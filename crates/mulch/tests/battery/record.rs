@@ -464,6 +464,23 @@ fn record_rejects_an_unused_positional() {
         body.contains("\"content\":\"the convention text\""),
         "shorthand stored: {body}"
     );
+
+    // the pre-existing law holds: auto-create precedes validation, so
+    // an unknown domain IS created while its record is rejected
+    let auto = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "record",
+        "autod",
+        "--type",
+        "decision",
+        "--title",
+        "t",
+        "--rationale",
+        "r",
+        "stray",
+    ]);
+    assert_eq!(auto.code, 1);
+    assert_eq!(auto.stdout, "✓ Auto-created domain \"autod\"\n");
+    assert_eq!(read_store_file(&ours.0, "expertise/autod.jsonl"), "");
 }
 
 /// A positional right behind a list flag's value is ambiguous and is
@@ -475,11 +492,15 @@ fn record_rejects_a_positional_behind_a_list_flag() {
     let ours = TempDir::new("ambiguous-pos-ours");
     let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
     let config_before = read_store_file(&ours.0, "mulch.config.yaml");
-    let sentence = |token: &str, flag: &str, hint: &str| {
+    let sentence = |token: &str, flag: &str, hint: &str, role: &str| {
+        let tail = if role == "domain" {
+            "Place the domain before the flag."
+        } else {
+            "Pass the content as --content, or place it before the flag."
+        };
         format!(
             "ambiguous positional argument \"{token}\" right after {flag}: another {flag} \
-             value or the content? Write several values as {hint}. Pass the content as \
-             --content, or place it before the flag."
+             value or the {role}? Write several values as {hint}. {tail}"
         )
     };
 
@@ -499,7 +520,12 @@ fn record_rejects_a_positional_behind_a_list_flag() {
         run.stderr,
         format!(
             "Error: {}\n",
-            sentence("src/b.py", "--files", "a comma list (--files a,b)")
+            sentence(
+                "src/b.py",
+                "--files",
+                "a comma list (--files a,b)",
+                "content"
+            )
         )
     );
     // no side effect: no domain, no file
@@ -525,7 +551,8 @@ fn record_rejects_a_positional_behind_a_list_flag() {
             &sentence(
                 "stray",
                 "--dir-anchor",
-                "repeats (--dir-anchor a --dir-anchor b)"
+                "repeats (--dir-anchor a --dir-anchor b)",
+                "content"
             )
         )
     );
@@ -564,6 +591,49 @@ fn record_rejects_a_positional_behind_a_list_flag() {
     );
     assert!(
         body.contains("\"files\":[\"src/a.py\",\"src/b.py\"]"),
+        "{body}"
+    );
+
+    // the DOMAIN positional rides the same rule: the token behind the
+    // list value would silently become the domain
+    let as_domain = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "--json",
+        "record",
+        "--files",
+        "src/a.py",
+        "greeter",
+        "--type",
+        "decision",
+        "--title",
+        "t",
+        "--rationale",
+        "r",
+    ]);
+    assert_eq!(as_domain.code, 1);
+    assert_eq!(
+        as_domain.stderr,
+        error_envelope(
+            "record",
+            &sentence("greeter", "--files", "a comma list (--files a,b)", "domain")
+        )
+    );
+    assert!(!ours.0.join(".mulch/expertise/greeter.jsonl").exists());
+
+    // `--` disambiguates on purpose: the token after it IS a positional
+    let marker = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "record",
+        "d",
+        "--type",
+        "convention",
+        "--files",
+        "src/a.py",
+        "--",
+        "text after the marker",
+    ]);
+    assert_eq!(marker.code, 0, "{}", marker.stderr);
+    let body = read_store_file(&ours.0, "expertise/d.jsonl");
+    assert!(
+        body.contains("\"content\":\"text after the marker\""),
         "{body}"
     );
 }

@@ -31,11 +31,26 @@ pub(crate) fn unknown_domain_failure(
     available: &[String],
     json: bool,
 ) -> Failure {
+    unknown_domain_failure_with_hint(command, domain, available, json, None)
+}
+
+/// [`unknown_domain_failure`] with the plain channel's hint replaced —
+/// for the command that knows where a misplaced value belongs (prime's
+/// extra paths, mulch-d9b8). The json arm carries the sentence alone,
+/// as always.
+pub(crate) fn unknown_domain_failure_with_hint(
+    command: &str,
+    domain: &str,
+    available: &[String],
+    json: bool,
+    hint: Option<&str>,
+) -> Failure {
     let line = unknown_domain_line(domain, available);
     let message = if json {
         line
     } else {
-        format!("Error: {line}\nHint: {}", unknown_domain_hint(domain))
+        let hint = hint.map_or_else(|| unknown_domain_hint(domain), str::to_string);
+        format!("Error: {line}\nHint: {hint}")
     };
     Failure::handled_on_stderr(command, message)
 }

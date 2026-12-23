@@ -345,13 +345,13 @@ pub(crate) struct RecordArgs {
     /// a list flag it is ambiguous and rejected — use --content there.
     pub(crate) content: Option<String>,
 
-    /// The long list flag (`--files`, …) whose value the positional
-    /// `[CONTENT]` directly follows — set after parsing
+    /// A positional of `record` that directly follows the value of a
+    /// list flag — set after parsing
     /// ([`crate::cli::annotate_record_positional`], mulch-fa19):
     /// `--files a b` reads as two files and as "a file, then the
     /// content".
     #[arg(skip)]
-    pub(crate) content_after_list: Option<&'static str>,
+    pub(crate) ambiguous_positional: Option<AmbiguousPositional>,
 
     /// Record type (the choice set is the store's registry —
     /// builtins plus configured custom types, filled in by
@@ -1164,62 +1164,143 @@ pub(crate) fn inject_dynamic(cli: &mut Cli, matches: &clap::ArgMatches, dynamic:
     }
 }
 
-/// The list flags of `record` and how each spells several values: a
-/// comma list takes ONE value per occurrence (a repeat is a clap
-/// conflict), `--dir-anchor` repeats. A bare token right behind such a
-/// value has two readings (mulch-fa19): id, the long flag, the hint.
-const RECORD_LIST_FLAGS: [(&str, &str, &str); 5] = [
-    ("files", "--files", "a comma list (--files a,b)"),
-    ("tags", "--tags", "a comma list (--tags a,b)"),
-    (
-        "relates_to",
-        "--relates-to",
-        "a comma list (--relates-to a,b)",
-    ),
-    (
-        "supersedes",
-        "--supersedes",
-        "a comma list (--supersedes a,b)",
-    ),
-    (
-        "dir_anchors",
-        "--dir-anchor",
-        "repeats (--dir-anchor a --dir-anchor b)",
-    ),
+/// How a list flag of `record` spells several values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListKind {
+    /// One value per occurrence, commas inside it (a repeat is a clap
+    /// conflict).
+    CommaList,
+    /// Repeatable, one value per occurrence.
+    Repeat,
+}
+
+impl ListKind {
+    /// The ambiguity failure's hint for a flag of this kind.
+    fn hint(self, long: &str) -> String {
+        match self {
+            Self::CommaList => format!("a comma list ({long} a,b)"),
+            Self::Repeat => format!("repeats ({long} a {long} b)"),
+        }
+    }
+}
+
+/// One list flag of `record`: a bare token right behind its value has
+/// two readings — another value, or the positional that follows
+/// (mulch-fa19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ListFlag {
+    /// The clap argument id.
+    pub(crate) id:   &'static str,
+    /// The long flag as the user spells it.
+    pub(crate) long: &'static str,
+    /// How this flag spells several values.
+    pub(crate) kind: ListKind,
+}
+
+impl ListFlag {
+    /// How this flag spells several values.
+    pub(crate) fn hint(&self) -> String {
+        self.kind.hint(self.long)
+    }
+}
+
+/// The list flags of `record`.
+pub(crate) const RECORD_LIST_FLAGS: [ListFlag; 5] = [
+    ListFlag {
+        id:   "files",
+        long: "--files",
+        kind: ListKind::CommaList,
+    },
+    ListFlag {
+        id:   "tags",
+        long: "--tags",
+        kind: ListKind::CommaList,
+    },
+    ListFlag {
+        id:   "relates_to",
+        long: "--relates-to",
+        kind: ListKind::CommaList,
+    },
+    ListFlag {
+        id:   "supersedes",
+        long: "--supersedes",
+        kind: ListKind::CommaList,
+    },
+    ListFlag {
+        id:   "dir_anchors",
+        long: "--dir-anchor",
+        kind: ListKind::Repeat,
+    },
 ];
 
-/// Notes on the parsed args a positional `[CONTENT]` that directly
+/// The advice of the unused-positional failure, derived from the one
+/// table: every flag takes one value, and the list flags' spellings
+/// are named where they are declared.
+pub(crate) fn list_flags_advice() -> String {
+    let comma = RECORD_LIST_FLAGS
+        .iter()
+        .find(|flag| flag.kind == ListKind::CommaList)
+        .expect("a comma list flag is declared");
+    let repeat = RECORD_LIST_FLAGS
+        .iter()
+        .find(|flag| flag.kind == ListKind::Repeat)
+        .expect("a repeatable flag is declared");
+    format!(
+        "Every flag takes one value; a list flag takes commas ({} a,b) or repeats ({} a {} b).",
+        comma.long, repeat.long, repeat.long
+    )
+}
+
+/// A positional of `record` that directly follows the value of a list
+/// flag (mulch-fa19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AmbiguousPositional {
+    /// The list flag whose value the positional follows.
+    pub(crate) flag: ListFlag,
+    /// Which positional: `domain` or `content`.
+    pub(crate) role: &'static str,
+}
+
+/// Notes on the parsed args a positional of `record` that directly
 /// follows the value of a list flag (mulch-fa19): `--files a b` reads
-/// as two files and as "a file, then the content". Clap's index model
+/// as two files and as "a file, then the content"; `--files a greeter`
+/// as two files or as "a file, then the domain". Clap's index model
 /// (every switch, flag and value counts one index, comma-split values
-/// included) separates that constellation from every legal order. The
-/// args carry the long flag.
-pub(crate) fn annotate_record_positional(cli: &mut Cli, matches: &clap::ArgMatches) {
+/// included) separates that constellation from every legal order. A
+/// `--` marker is the caller's own disambiguation and suspends the
+/// rule ([`has_positional_marker`]).
+pub(crate) fn annotate_record_positional(
+    cli: &mut Cli,
+    matches: &clap::ArgMatches,
+    explicit_marker: bool,
+) {
+    if explicit_marker {
+        return;
+    }
     let Some(sub_matches) = matches.subcommand_matches("record") else {
         return;
     };
     let Some(Command::Record(args)) = cli.command.as_mut() else {
         return;
     };
-    args.content_after_list = sub_matches.index_of("content").and_then(|content| {
-        RECORD_LIST_FLAGS
-            .iter()
-            .find(|(id, _, _)| {
-                sub_matches
-                    .indices_of(id)
-                    .is_some_and(|mut indices| indices.any(|index| index + 1 == content))
-            })
-            .map(|(_, long, _)| *long)
+    args.ambiguous_positional = ["domain", "content"].into_iter().find_map(|role| {
+        let index = sub_matches.index_of(role)?;
+        let flag = RECORD_LIST_FLAGS.iter().find(|flag| {
+            sub_matches
+                .indices_of(flag.id)
+                .is_some_and(|mut indices| indices.any(|value| value + 1 == index))
+        })?;
+        Some(AmbiguousPositional { flag: *flag, role })
     });
 }
 
-/// How a list flag of `record` spells several values — the hint of
-/// the ambiguous-positional failure.
-pub(crate) fn list_flag_hint(long: &str) -> Option<&'static str> {
-    RECORD_LIST_FLAGS
-        .iter()
-        .find(|(_, flag, _)| *flag == long)
-        .map(|(_, _, hint)| *hint)
+/// Whether argv carries the `--` marker: everything after it is a
+/// positional by the caller's intent.
+pub(crate) fn has_positional_marker<I>(tokens: I) -> bool
+where
+    I: IntoIterator<Item = std::ffi::OsString>,
+{
+    tokens.into_iter().any(|token| token == "--")
 }
 
 /// Global flags that take a separate value token. The reference's
@@ -1271,43 +1352,60 @@ mod dynamic_flag_tests {
 
     use super::*;
 
-    /// The ambiguity rule (mulch-fa19): a positional directly behind
-    /// a list flag's value is noted, in every spelling of the list —
-    /// separate token, `=`, comma list, repeat — and every other
-    /// order stays free, including the shorthand behind a single-value
-    /// flag.
-    #[test]
-    fn positional_behind_a_list_flag_value_is_ambiguous() {
+    /// Parses `argv` as a `mulch` invocation and returns the note
+    /// [`annotate_record_positional`] leaves on the record args.
+    fn annotated(argv: &[&str], explicit_marker: bool) -> Option<AmbiguousPositional> {
         use clap::FromArgMatches as _;
 
-        let after = |argv: &[&str]| {
-            let matches = Cli::command()
-                .try_get_matches_from(std::iter::once("mulch").chain(argv.iter().copied()))
-                .expect("argv parses");
-            let mut cli = Cli::from_arg_matches(&matches).expect("args derive");
-            annotate_record_positional(&mut cli, &matches);
-            match cli.command {
-                Some(Command::Record(args)) => args.content_after_list,
-                _ => panic!("argv must parse as a record invocation"),
-            }
+        let matches = Cli::command()
+            .try_get_matches_from(std::iter::once("mulch").chain(argv.iter().copied()))
+            .expect("argv parses");
+        let mut cli = Cli::from_arg_matches(&matches).expect("args derive");
+        annotate_record_positional(&mut cli, &matches, explicit_marker);
+        match cli.command {
+            Some(Command::Record(args)) => args.ambiguous_positional,
+            _ => panic!("argv must parse as a record invocation"),
+        }
+    }
+
+    /// The ambiguity rule (mulch-fa19): a positional directly behind
+    /// a list flag's value is noted — `[CONTENT]` and the required
+    /// `DOMAIN` alike, in every spelling of the list (a separate
+    /// token, `=`, a comma list, a repeat) — every other order stays
+    /// free, and the `--` marker suspends the rule.
+    #[test]
+    fn positional_behind_a_list_flag_value_is_ambiguous() {
+        use std::ffi::OsString;
+
+        let after = |argv: &[&str]| annotated(argv, false);
+        let files = ListFlag {
+            id:   "files",
+            long: "--files",
+            kind: ListKind::CommaList,
         };
-        // the ambiguous constellation, in every list spelling: a
-        // separate token, `=`, a comma list, and the repeatable flag
+        let anchors = ListFlag {
+            id:   "dir_anchors",
+            long: "--dir-anchor",
+            kind: ListKind::Repeat,
+        };
+        let behind = |flag: ListFlag, role: &'static str| Some(AmbiguousPositional { flag, role });
+        // the content positional, in every list spelling: a separate
+        // token, `=`, a comma list, a repeat
         assert_eq!(
             after(&["record", "d", "--files", "src/a.py", "src/b.py"]),
-            Some("--files")
+            behind(files, "content")
         );
         assert_eq!(
             after(&["record", "d", "--files=a.py", "text"]),
-            Some("--files")
+            behind(files, "content")
         );
         assert_eq!(
             after(&["record", "d", "--files", "a,b", "text"]),
-            Some("--files")
+            behind(files, "content")
         );
         assert_eq!(
             after(&["record", "d", "--dir-anchor", "src", "text"]),
-            Some("--dir-anchor")
+            behind(anchors, "content")
         );
         assert_eq!(
             after(&[
@@ -1319,12 +1417,35 @@ mod dynamic_flag_tests {
                 "b",
                 "text"
             ]),
-            Some("--dir-anchor")
+            behind(anchors, "content")
         );
         assert_eq!(
             after(&["record", "d", "--tags", "x", "text"]),
-            Some("--tags")
+            behind(
+                ListFlag {
+                    id:   "tags",
+                    long: "--tags",
+                    kind: ListKind::CommaList,
+                },
+                "content"
+            )
         );
+        // the domain positional rides the rule
+        assert_eq!(
+            after(&["record", "--files", "a.py", "d"]),
+            behind(files, "domain")
+        );
+        // the `--` marker is the caller's own disambiguation
+        assert_eq!(
+            annotated(&["record", "d", "--files", "a.py", "--", "text"], true),
+            None
+        );
+        assert!(has_positional_marker(
+            ["record", "d", "--", "text"].map(OsString::from)
+        ));
+        assert!(!has_positional_marker(
+            ["record", "d", "text"].map(OsString::from)
+        ));
         // every other order is free
         for free in [
             &["record", "d", "text", "--files", "a"][..],
@@ -1344,6 +1465,24 @@ mod dynamic_flag_tests {
         ] {
             assert_eq!(after(free), None, "{free:?}");
         }
+    }
+
+    /// The hints and the advice come from the one table.
+    #[test]
+    fn list_flag_hints_follow_the_kind() {
+        assert_eq!(
+            ListKind::CommaList.hint("--files"),
+            "a comma list (--files a,b)"
+        );
+        assert_eq!(
+            ListKind::Repeat.hint("--dir-anchor"),
+            "repeats (--dir-anchor a --dir-anchor b)"
+        );
+        assert_eq!(
+            list_flags_advice(),
+            "Every flag takes one value; a list flag takes commas (--files a,b) or repeats \
+             (--dir-anchor a --dir-anchor b)."
+        );
     }
 
     /// The declared-flag lists are the drift pins for the dynamic

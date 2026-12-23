@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use mulch::{js_string, record_id, schema, truthy_str};
 use serde_json::{Map, Value};
 
-use crate::cli::RecordArgs;
+use crate::cli::{AmbiguousPositional, RecordArgs};
 use crate::commands::input::{PayloadFlags, UnusedPositional, comma_list};
 use crate::output::Failure;
 
@@ -174,10 +174,12 @@ fn ref_validation_failure(subs: &[schema::SubError], hint: &str) -> Failure {
     )
 }
 
-/// The unused-positional failure (mulch-fa19): every flag takes one
-/// value, so the extra value behind `--files a b` lands in
-/// `[CONTENT]` — where a type that does not read it dropped the value
-/// without a word. The message names the value and why it is unused.
+/// The unused-positional failure (mulch-fa19): a positional no field
+/// reads — a type without a fallback field, or a fallback field whose
+/// own flag is given — used to be discarded without a word. (A value
+/// right behind a list flag's value has its own rule,
+/// [`ambiguous_positional_failure`].) The message names the value, why
+/// it is unused, and the list flags' spellings from the one table.
 fn unused_positional_failure(record_type: &str, unused: &UnusedPositional) -> Failure {
     let (token, reason) = match unused {
         UnusedPositional::NoReader { token } => (
@@ -192,28 +194,35 @@ fn unused_positional_failure(record_type: &str, unused: &UnusedPositional) -> Fa
             ),
         ),
     };
+    let advice = crate::cli::list_flags_advice();
     Failure::error_line(
         "record",
-        format_args!(
-            "unused positional argument \"{token}\": {reason}. Every flag takes one value; a \
-             list flag takes commas (--files a,b) or repeats (--dir-anchor a --dir-anchor b)."
-        ),
+        format_args!("unused positional argument \"{token}\": {reason}. {advice}"),
     )
 }
 
 /// The ambiguous-positional failure (mulch-fa19): the value right
 /// behind a list flag's value has two readings, so the command asks
-/// for one of them instead of picking. `flag` is the long flag; the
-/// hint names how THAT flag spells several values (the comma lists and
-/// the repeatable `--dir-anchor` differ).
-pub(super) fn ambiguous_positional_failure(flag: &str, token: &str) -> Failure {
-    let hint = crate::cli::list_flag_hint(flag).unwrap_or_default();
+/// for one of them instead of picking. The hint names how THAT flag
+/// spells several values (the comma lists and the repeatable
+/// `--dir-anchor` differ), the tail names the positional's way out.
+pub(super) fn ambiguous_positional_failure(
+    ambiguous: &AmbiguousPositional,
+    token: &str,
+) -> Failure {
+    let tail = if ambiguous.role == "domain" {
+        "Place the domain before the flag."
+    } else {
+        "Pass the content as --content, or place it before the flag."
+    };
+    let long = ambiguous.flag.long;
     Failure::error_line(
         "record",
         format_args!(
-            "ambiguous positional argument \"{token}\" right after {flag}: another {flag} value \
-             or the content? Write several values as {hint}. Pass the content as --content, or \
-             place it before the flag."
+            "ambiguous positional argument \"{token}\" right after {long}: another {long} value \
+             or the {}? Write several values as {}. {tail}",
+            ambiguous.role,
+            ambiguous.flag.hint()
         ),
     )
 }

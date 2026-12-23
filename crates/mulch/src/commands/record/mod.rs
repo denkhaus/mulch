@@ -27,11 +27,16 @@ pub(super) fn run(opts: &GlobalOpts, args: &RecordArgs) -> Result<(), Failure> {
     // A positional right behind a list flag's value is ambiguous
     // (mulch-fa19) and is rejected before any store side effect: no
     // auto-create, no hook.
-    if let Some(flag) = args.content_after_list {
-        return Err(ambiguous_positional_failure(
-            flag,
-            args.content.as_deref().unwrap_or_default(),
-        ));
+    if let Some(ambiguous) = &args.ambiguous_positional {
+        let token = if ambiguous.role == "domain" {
+            args.domain.as_str()
+        } else {
+            args.content.as_deref().expect(
+                "annotate_record_positional notes a role only when that positional was parsed \
+                 (mulch-fa19)",
+            )
+        };
+        return Err(ambiguous_positional_failure(ambiguous, token));
     }
 
     // Phase 1 opens the store LOCK-FREE (mulch-7f49): the reference
