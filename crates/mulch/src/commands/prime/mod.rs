@@ -200,6 +200,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
             last_updated,
         });
     }
+    let store_had_records = loaded.iter().any(|domain| !domain.records.is_empty());
 
     // Effective mode: scoping forces records, explicit flags/config
     // win, --dry-run previews records, else the size threshold.
@@ -282,6 +283,13 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
         }
     }
 
+    // A scoped run (--files/--context) that matches nothing in a store
+    // that HAS records: the empty output names the scope instead of
+    // telling the caller no expertise exists (mulch-a303).
+    let scoped_empty = files_to_filter.is_some()
+        && store_had_records
+        && loaded.iter().all(|domain| domain.records.is_empty());
+
     let session_close_config = config
         .prime()
         .ok()
@@ -345,6 +353,7 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
             budget,
             annotation_context.as_ref(),
             files_to_filter.is_some(),
+            scoped_empty,
             session_close_config.as_ref(),
         )?
     };
@@ -395,6 +404,7 @@ fn full_mode_output(
     budget: usize,
     annotation_context: Option<&ActiveContext>,
     files_filter: bool,
+    scoped_empty: bool,
     session_close_config: Option<&mulch::SessionClose>,
 ) -> Result<Value, Failure> {
     let registry = store.registry();
@@ -554,6 +564,9 @@ fn full_mode_output(
         let mut payload = Map::new();
         payload.insert("type".into(), Value::String("expertise".into()));
         payload.insert("domains".into(), Value::Array(domains));
+        if scoped_empty {
+            payload.insert("message".into(), Value::String(NO_FILE_MATCH.into()));
+        }
         return Ok(Value::Object(payload));
     }
 
@@ -606,7 +619,11 @@ fn full_mode_output(
         ));
     }
 
-    let mut output = prime_output(output_format, &sections);
+    let mut output = if scoped_empty {
+        mulch::prime_format::prime_output_empty(output_format, NO_FILE_MATCH)
+    } else {
+        prime_output(output_format, &sections)
+    };
     if dropped_count > 0 {
         output.push_str("\n\n");
         output.push_str(&mulch::budget::format_budget_summary(
@@ -623,6 +640,11 @@ fn full_mode_output(
     }
     Ok(Value::String(output))
 }
+
+/// The empty-scope message of a `--files`/`--context` run that matched
+/// nothing in a store that has records (mulch-a303). The Quick
+/// Reference and the record-type table still ride along.
+const NO_FILE_MATCH: &str = "No records match the given files.";
 
 /// `shouldAutoFlipToManifest`: strict `>` on both thresholds.
 fn should_auto_flip_to_manifest(total_records: usize, total_domains: usize) -> bool {

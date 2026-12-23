@@ -613,7 +613,9 @@ fn prime_files_and_context() {
         "prime", "--files", "lib.rs",
     ]);
     assert!(suffix.stdout.contains("files match"));
-    // no match: empty scope, healthy exit
+    // no match: empty scope, healthy exit. (prime_store carries
+    // anchorless records which ride along under any --files scope;
+    // the truly empty scope has its own fixture below.)
     let nomatch = run_in(&ours.0, Path::new(mulch_bin()), &[
         "prime", "--files", "nope.rs",
     ]);
@@ -996,6 +998,74 @@ fn prime_empty_store_pins_its_states() {
     // A configured domain with zero records still manifests (count 0).
     let our = run_in(&ours.0, Path::new(mulch_bin()), &["prime", "--manifest"]);
     assert!(our.stdout.contains("- **dev**: 0 records"));
+    // an empty STORE under --files keeps the empty-store line: there
+    // really is no expertise to record yet (mulch-a303)
+    let our = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime",
+        "--files",
+        "src/lib.rs",
+    ]);
+    assert_eq!(our.code, 0, "{}", our.stderr);
+    assert!(
+        our.stdout.contains("No expertise recorded yet"),
+        "{}",
+        our.stdout
+    );
+}
+
+/// A `--files` scope that matches nothing in a store that HAS records
+/// names the empty scope instead of the empty store (mulch-a303): the
+/// anchorless empty-store line was the wrong advice. The Quick
+/// Reference still rides; json carries the message beside the empty
+/// domains list.
+#[test]
+fn prime_scoped_no_match_names_the_scope() {
+    let seed = "{\"type\":\"pattern\",\"classification\":\"tactical\",\"recorded_at\":\
+                \"2026-10-20T10:00:00.000Z\",\"name\":\"anchored\",\"description\":\"d\",\
+                \"files\":[\"src/other.rs\"],\"id\":\"mx-300001\"}\n";
+    let ours = seeded_store("scoped-empty", None, &[("dev", seed)], &[]);
+    let plain = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "prime", "--files", "nope.rs",
+    ]);
+    assert_eq!(plain.code, 0, "{}", plain.stderr);
+    assert!(
+        plain.stdout.contains("No records match the given files."),
+        "{}",
+        plain.stdout
+    );
+    assert!(
+        !plain.stdout.contains("No expertise recorded yet"),
+        "{}",
+        plain.stdout
+    );
+    assert!(
+        plain.stdout.contains("## Quick Reference"),
+        "{}",
+        plain.stdout
+    );
+    let json = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "--json", "prime", "--files", "nope.rs",
+    ]);
+    assert_eq!(json.code, 0, "{}", json.stderr);
+    assert_eq!(
+        json.stdout,
+        "{\n  \"type\": \"expertise\",\n  \"domains\": [],\n  \"message\": \"No records match the \
+         given files.\"\n}\n"
+    );
+    // matching the anchor still renders the record (no message key)
+    let matched = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "--json",
+        "prime",
+        "--files",
+        "src/other.rs",
+    ]);
+    assert_eq!(matched.code, 0, "{}", matched.stderr);
+    assert!(matched.stdout.contains("anchored"), "{}", matched.stdout);
+    assert!(
+        !matched.stdout.contains("\"message\""),
+        "{}",
+        matched.stdout
+    );
 }
 
 // ---- mulch-c5c4: the time-law corners ----

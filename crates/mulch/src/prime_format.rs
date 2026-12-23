@@ -91,6 +91,25 @@ pub fn prime_output(format: crate::render::Format, sections: &[String]) -> Strin
     }
 }
 
+/// The full-mode envelope for an EMPTY, SCOPED run (mulch-a303): the
+/// same family envelope with `message` in place of the empty-store
+/// line — a `--files`/`--context` scope that matched nothing must not
+/// tell the caller the store is empty. The Quick Reference, the
+/// record-type table and the session reminder still ride along; the
+/// xml family keeps its `<empty>` element.
+pub fn prime_output_empty(format: crate::render::Format, message: &str) -> String {
+    match format {
+        Format::Xml => assemble(
+            &["<expertise>"],
+            &promote_mulch(&format!("  <empty>{}</empty>", xml_escape(message))),
+            &["</expertise>"],
+        ),
+        Format::Plain | Format::Compact | Format::Markdown => {
+            prime_output(format, &[promote_mulch(message)])
+        }
+    }
+}
+
 /// `formatPrimeOutputCompact`.
 pub(crate) fn prime_output_compact(sections: &[String]) -> String {
     let empty = "No expertise recorded yet. Use `ml add <domain>` to create a domain, then `ml record` to add records.";
@@ -1006,7 +1025,10 @@ fn directive_session_close(format: crate::render::Format) -> String {
 mod golden_tables {
     use jiff::Timestamp;
 
-    use super::{ManifestDomain, contract_block, manifest_output, prime_output, session_close};
+    use super::{
+        ManifestDomain, contract_block, manifest_output, prime_output, prime_output_empty,
+        session_close,
+    };
     use crate::render::Format;
 
     /// The golden tables (D2, mulch-3e3b): the pure text builders get
@@ -1174,5 +1196,36 @@ mod golden_tables {
         // same separator and adds nothing around them.
         let sections = vec!["one".to_string(), "two".to_string()];
         assert_eq!(prime_output(Format::Plain, &sections), "one\n\ntwo");
+    }
+
+    /// The scoped-empty envelope (mulch-a303): a `--files`/`--context`
+    /// scope that matched nothing names the scope instead of the empty
+    /// store, while the family envelope and its guidance still ride
+    /// along.
+    #[test]
+    fn prime_output_empty_with_scope_message_keeps_the_envelopes() {
+        let message = "No records match the given files.";
+        assert_eq!(prime_output_empty(Format::Plain, message), message);
+        let xml = prime_output_empty(Format::Xml, message);
+        assert!(
+            xml.starts_with("<expertise>")
+                && xml.contains("<empty>No records match the given files.</empty>"),
+            "{xml}"
+        );
+        for format in [Format::Compact, Format::Markdown] {
+            let text = prime_output_empty(format, message);
+            assert!(text.contains(message), "{format:?}: {text}");
+            assert!(
+                text.contains("# Project Expertise (via Mulch)"),
+                "{format:?}"
+            );
+            assert!(
+                !text.contains("No expertise recorded yet"),
+                "{format:?}: {text}"
+            );
+        }
+        // the default empty-store line still differs
+        let plain = prime_output(Format::Plain, &[]);
+        assert!(plain.contains("No expertise recorded yet"));
     }
 }
