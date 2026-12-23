@@ -89,6 +89,15 @@ policy, per AGENTS.md) governs all Rust code here — planning, writing, testing
   `--replace-in-description`, never `--description`; long text through a
   file, per the quoted-argument rule) so the rationale survives the
   session.
+- **Probe before plan (sprint 69, mulch-d9b8's lesson)**: a bug seed's
+  diagnosis is a hypothesis — above all one transferred from another
+  tracker. Reproduce the EXACT reported invocation with the published
+  binary (or `target/debug/mulch`) BEFORE planning the fix shape; a
+  non-reproduction usually means the repro differs from the report
+  (there: the NUMBER of paths after `--files`), not that the bug needs
+  more preconditions. File the corrected diagnosis back into the seed
+  (`seeds update <id> --append-description`, text through a file) so
+  the next reader starts right.
 - No ticket fits the frontier? Create one via a grilling session (step 2) or
   from an out-of-scope finding (working mode).
 

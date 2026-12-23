@@ -1,17 +1,11 @@
 {
-  "sprints_completed": 68,
-  "sprints_reflected": 68,
+  "sprints_completed": 69,
+  "sprints_reflected": 69,
   "last_arch_review_at_sprint": 66,
   "last_reflection": "2026-12-14",
-  "last_code_review_at_sprint": 68,
+  "last_code_review_at_sprint": 69,
   "last_rust_security_review_at_sprint": 65,
   "sprints": [
-    {
-      "sprint": 59,
-      "notes": [
-        "sprint 59 closed 2026-12-14 (3cce; 1 closed, 0 filed): BOOTSTRAP CONFORMANCE - the user pointed the project-bootstrap skill at the repo and asked for the missing enforcement features. lefthook.yml returned, fabro-free: pre-commit = betterleaks over staged files + the 7-layer lint-nu + pinned-nightly fmt --check; pre-push = the touched-crates qualitygate over the push's own range (origin/main diff base - HEAD would derive zero crates on a clean tree); a fusion-legacy command chains the displaced fusion hook back in (lefthook renames any pre-commit to .old). scripts/lint-nu.nu adopted the bootstrap standard lint WHOLESALE (superset of our two layers; provenance kept) and caught its first finding during rollout - a prose paren group in bootstrap.nu's own success line. scripts/bootstrap.nu = the enforcement gate (six mise tools + rust pin + stores + installed hooks, red on first unmet); just bootstrap runs it; just lint rides along. .mise.toml pins aqua:betterleaks/betterleaks@1.8.1. DEVIATION kept deliberately: the justfile stays FLAT (not module mode) so the loop's documented commands keep their names - deviation documented in the justfile header. Hooks installed in THIS checkout and verified live: the seed's own commit went through betterleaks (350KB scanned, clean) + fmt + lint-nu. Gates GREEN, battery 674 green, ledger neutral. NEXT: backlog free choice (5525/4da8/d4ae); arch gate + rust-security at 60."
-      ]
-    },
     {
       "sprint": 60,
       "notes": [
@@ -65,7 +59,13 @@
       "notes": [
         "sprint 68 closed 2026-12-14 (d5c1; 1 closed, 0 filed; review n/a - release mechanics, the two CI catches verified by the green main runs themselves): THE DEPLOY - v0.2.0 released (user decision on the version, semver-minor for the new pub lib modules): workspace bump, tag, publish.yml SUCCESS (mulch 0.2.0 live on crates.io), release.yml queued (the 4 musl/darwin targets complete on runner availability), the mise dogfood pin refreshed to 0.2.0 + installed (the abd6 stale-pin lesson acted on; note: session shell hashes stick to the old binary - fresh shells see 0.2.0). TWO CI CATCHES - the first green-monitored main runs ever (the required gate check had been bypassed on every earlier push): (1) dtolnay/rust-toolchain requires an explicit toolchain input and does NOT read rust-toolchain.toml (the sprint-66 fold assumption wrong) - all three workflows now DERIVE the pin from the file via a rust_pin step (the one-owner principle kept by derivation, not by assumption); (2) prime_export_law wrote to the session-hardcoded /tmp/opencode path - machine-independent temp path now. ci on main: SUCCESS for the first time. Ledger 674 neutral. NEXT: sprint 69 = free capacity + ARCH GATE at 69; the release binaries verify when release.yml completes."
       ]
+    },
+    {
+      "sprint": 69,
+      "notes": [
+        "sprint 69 closed 2026-12-23 (d8dc + d9b8 + fa19; 3 closed, 2 filed - fa19 in-sprint from the d9b8 probe, a303 the declared remainder; review APPROVE-WITH-FINDINGS on both axes, fold 328ee20): THE CLI-TRAP SPRINT - three painpoints of kagent-coder transferred by hand from denkhaus/workflow-fixture, each reproduced on the published 0.2.0 before planning. d8dc (bbf9480): every clone of a record-less store lacks .mulch/expertise/ (init leaves it empty, git never tracks it) and every store write died with NotFound - with the config already written, so add said 'already exists' and doctor --fix died on the same directory. The typed store write mapping creates the parent now (the one owner; the public atomic_write stays pure with its NotFound pin), register_domain writes the file before the config, the archive's private create_dir_all folded. d9b8 (53efe36): the seed's diagnosis (file anchors) was WRONG - --files takes one value per occurrence and the extra paths fell into [DOMAINS]...; comma list plus repeat now, an invalid-shaped positional names the flag's syntax, the shared unknown-domain hint never offers `mulch add` for a name that cannot be a domain (ready's --domain=-x pin flipped with it). fa19 (abca595 + a05024d): every flag of record takes one value, so the extra value landed in [CONTENT] and was stored or dropped without a word; two rules now - an unread positional is an error (two silent-drop pins flipped), and a positional DIRECTLY behind a list flag's value (domain or content) is ambiguous and rejected before any store side effect through clap's argv index model; a -- marker suspends the rule. USER DECISIONS (question tool): prime takes comma lists plus repeats, not a greedy flag; the ambiguity rule instead of a mandatory --content (that would break the shorthand every prime output advertises). FOLDS from both axes: ListFlag/ListKind is the one owner of the hints and the unused-positional advice, unknown_domain_failure_with_hint lets prime share the envelope, prime's requested-before-exclusions order restored across both checks, prime's helper tests, the auto-create-before-validation law pinned. DEVIATION declared at close: d9b8's 'skipped with a note' wording (a no-match --files scope prints 'No expertise recorded yet') is deferred to mulch-a303. SIDE QUEST for the user: blaze (a standalone Rust compiler, 0.20261222.2) measured against cargo here - warm edit loop at parity (0.4-0.8 s vs 0.7 s check), blaze run slower than cargo build (JIT startup per invocation), blaze test fails 352/685 (the battery spawns target/debug/mulch through CARGO_BIN_EXE_mulch); not integrated, recorded (dev-loop blaze-no-speedup-for-mulch). Ledger 674 -> 690, every delta announced. Gates GREEN, every gate unpiped; workspace battery 690. NEXT: sprint 70 = rust-security pass (due at 70) + a303 or fresh grilling; arch gate at 72."
+      ]
     }
   ],
-  "last_test_count": 674
+  "last_test_count": 690
 }
