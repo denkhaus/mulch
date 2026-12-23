@@ -49,20 +49,14 @@ impl StoreFiles {
     /// the banner plus newline (never the 0-byte empty of
     /// [`StoreFiles::rewrite_domain`]). No id is assigned: archived
     /// records keep the ids they carried, including none. Creates
-    /// the archive directory when missing; writes through a temp
-    /// file + rename.
+    /// the archive directory when missing (the typed write's law,
+    /// like every store write); writes through a temp file + rename.
     ///
     /// # Errors
     ///
     /// [`Error::Write`] on I/O.
     pub fn rewrite_archive(&self, domain: &str, records: &[Value]) -> Result<()> {
         let path = self.archive_path(domain);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| Error::Write {
-                path: path.clone(),
-                source,
-            })?;
-        }
         let mut body = String::from(ARCHIVE_BANNER);
         body.push('\n');
         for (index, record) in records.iter().enumerate() {

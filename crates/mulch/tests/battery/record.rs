@@ -291,6 +291,65 @@ fn add_pins_its_surfaces() {
     assert_eq!(ours_dup.stderr, "Domain \"cli\" already exists.\n");
 }
 
+/// The fresh-clone law (mulch-d8dc): `init` leaves `.mulch/expertise/`
+/// empty and git never tracks an empty directory, so the first write
+/// in a clone of a record-less store meets no directory. `add` and the
+/// record write create it instead of failing.
+#[test]
+fn add_and_record_work_in_a_clone_of_a_recordless_store() {
+    let ours = TempDir::new("clone-ours");
+    let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
+    // the clone's shape: the empty directory did not survive git
+    std::fs::remove_dir(ours.0.join(".mulch/expertise")).expect("drop the empty dir");
+
+    let added = run_in(&ours.0, Path::new(mulch_bin()), &["add", "greeter"]);
+    assert_eq!(added.code, 0, "{}", added.stderr);
+    assert_eq!(added.stdout, "Added domain \"greeter\".\n");
+    assert_eq!(read_store_file(&ours.0, "expertise/greeter.jsonl"), "");
+
+    let recorded = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "record",
+        "greeter",
+        "--type",
+        "decision",
+        "--title",
+        "t",
+        "--rationale",
+        "r",
+    ]);
+    assert_eq!(recorded.code, 0, "{}", recorded.stderr);
+    let body = read_store_file(&ours.0, "expertise/greeter.jsonl");
+    assert!(body.contains("\"title\":\"t\""), "record written: {body}");
+}
+
+/// The auto-create path rides the same law: an unknown domain is
+/// registered into a missing directory and receives its record.
+#[test]
+fn record_auto_create_works_without_the_expertise_dir() {
+    let ours = TempDir::new("clone-auto-ours");
+    let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
+    std::fs::remove_dir(ours.0.join(".mulch/expertise")).expect("drop the empty dir");
+
+    let recorded = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "record",
+        "fresh",
+        "--type",
+        "decision",
+        "--title",
+        "t",
+        "--rationale",
+        "r",
+    ]);
+    assert_eq!(recorded.code, 0, "{}", recorded.stderr);
+    // the auto-create notice, then the record's own success line
+    assert_eq!(
+        recorded.stdout,
+        "✓ Auto-created domain \"fresh\"\n✓ Recorded decision in fresh\n"
+    );
+    let body = read_store_file(&ours.0, "expertise/fresh.jsonl");
+    assert!(body.contains("\"title\":\"t\""), "record written: {body}");
+}
+
 #[test]
 fn record_auto_create_failure_side_effects() {
     let ours = TempDir::new("autofail-ours");

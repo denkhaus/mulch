@@ -401,8 +401,15 @@ impl StoreFiles {
         atomic_write_typed(&self.domain_path(domain), body.as_bytes())
     }
 
-    /// Registers a domain: name validation, canonical config rewrite and
-    /// an empty expertise file (reference `add`/auto-create behavior).
+    /// Registers a domain: name validation, an empty expertise file,
+    /// then the canonical config rewrite (reference `add`/auto-create
+    /// behavior).
+    ///
+    /// The file is written FIRST: a failed file leg leaves the config
+    /// untouched, and a failed config leg an empty unregistered file
+    /// doctor can adopt. The reverse order left a configured domain
+    /// without a file (mulch-d8dc) — `add` then answered "already
+    /// exists" over a store that could not record.
     ///
     /// # Errors
     ///
@@ -416,9 +423,9 @@ impl StoreFiles {
             });
         }
         self.reject_alias_name(domain, "register")?;
+        self.ensure_domain_file(domain)?;
         self.config.add_domain(domain);
-        self.write_config()?;
-        self.ensure_domain_file(domain).map(|_| ())
+        self.write_config()
     }
 
     /// Adopts an on-disk domain into the config WITHOUT name
@@ -441,6 +448,7 @@ impl StoreFiles {
 
     /// Creates a domain's missing expertise file (empty), reporting
     /// whether it had to (the doctor orphan repair's second half).
+    /// The directory is created with the file (the fresh-clone law).
     ///
     /// # Errors
     ///
@@ -450,9 +458,7 @@ impl StoreFiles {
         if path.is_file() {
             return Ok(false);
         }
-        std::fs::write(&path, "")
-            .map(|()| true)
-            .map_err(|source| Error::Write { path, source })
+        atomic_write_typed(&path, b"").map(|()| true)
     }
 
     /// Removes a domain from the config (order preserved).
@@ -654,16 +660,37 @@ pub fn atomic_write(path: &Path, body: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// The typed mapping every store write uses: a failed atomic write is
-/// an [`Error::Write`] naming the TARGET path on both legs (the
-/// scratch file is the law's private detail and never names a TYPED
-/// store error; the public [`atomic_write`] surfaces raw `io::Error`s,
-/// whose Display may embed it).
+/// The typed mapping every store write uses: the target's parent
+/// directory is created when missing, then the atomic write runs. A
+/// failed directory or write leg is an [`Error::Write`] naming the
+/// TARGET path on both legs (the scratch file is the law's private
+/// detail and never names a TYPED store error; the public
+/// [`atomic_write`] surfaces raw `io::Error`s, whose Display may
+/// embed it).
+///
+/// The ONE owner of the fresh-clone law (mulch-d8dc): git never
+/// tracks the empty `.mulch/expertise/` that `init` leaves, so the
+/// first write in a clone of a record-less store meets no directory.
+/// Every store writer creates it on demand by going through here;
+/// the public [`atomic_write`] stays pure (it creates nothing but
+/// the file, and fails `NotFound` on a missing parent).
 pub(crate) fn atomic_write_typed(path: &Path, body: &[u8]) -> Result<()> {
-    atomic_write(path, body).map_err(|source| Error::Write {
-        path: path.to_path_buf(),
-        source,
-    })
+    ensure_parent_dir(path)
+        .and_then(|()| atomic_write(path, body))
+        .map_err(|source| Error::Write {
+            path: path.to_path_buf(),
+            source,
+        })
+}
+
+/// Creates the target's parent directory when missing. A bare file
+/// name needs no directory (`create_dir_all` accepts the empty path),
+/// a root path has no parent.
+fn ensure_parent_dir(path: &Path) -> std::io::Result<()> {
+    match path.parent() {
+        Some(parent) => std::fs::create_dir_all(parent),
+        None => Ok(()),
+    }
 }
 
 /// Valid domain names (reference `src/utils/config.ts:204`).
@@ -1271,6 +1298,88 @@ mod tests {
             }
             other => panic!("expected a typed read error, got {other:?}"),
         }
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The fresh-clone law (mulch-d8dc): `init` leaves
+    /// `.mulch/expertise/` empty and git never tracks it, so every
+    /// clone of a record-less store lacks the directory. Each domain
+    /// writer creates it instead of failing `NotFound` — one store
+    /// per arm, so every writer meets the missing directory itself.
+    #[test]
+    fn domain_writers_create_a_missing_expertise_dir() {
+        /// One domain write under test.
+        type DomainWrite<'a> = Box<dyn Fn(&StoreFiles) -> Result<()> + 'a>;
+        let config = "version: '1'\ndomains:\n  dev: {}\n";
+        let writers: [(&str, DomainWrite<'_>); 4] = [
+            (
+                "append_domain_line",
+                Box::new(|store| store.append_domain_line("dev", "{}")),
+            ),
+            (
+                "rewrite_domain",
+                Box::new(|store| store.rewrite_domain("dev", &[])),
+            ),
+            (
+                "rewrite_domain_text",
+                Box::new(|store| store.rewrite_domain_text("dev", "body")),
+            ),
+            (
+                "ensure_domain_file",
+                Box::new(|store| store.ensure_domain_file("dev").map(|_| ())),
+            ),
+        ];
+        for (name, write) in writers {
+            let (root, store) = testscratch::store_with("d8dc-writers", config, false);
+            write(&store).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert!(
+                root.join(".mulch/expertise/dev.jsonl").is_file(),
+                "{name} created the file"
+            );
+            std::fs::remove_dir_all(&root).ok();
+        }
+    }
+
+    /// Registration creates the missing directory along with the file
+    /// (mulch-d8dc defect 1).
+    #[test]
+    fn register_domain_creates_a_missing_expertise_dir() {
+        let (root, mut store) =
+            testscratch::store_with("d8dc-register", "version: '1'\ndomains: {}\n", false);
+
+        store.register_domain("greeter").expect("domain registered");
+
+        let file = root.join(".mulch/expertise/greeter.jsonl");
+        assert_eq!(std::fs::read_to_string(&file).expect("file"), "");
+        assert!(store.domains().iter().any(|domain| domain == "greeter"));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Registration writes the expertise file BEFORE the config
+    /// (mulch-d8dc defect 2): a failed file leg leaves the config
+    /// untouched. The old order left the domain registered without a
+    /// file — a state `add` ("already exists"), `record` and
+    /// `doctor --fix` could not recover from.
+    #[test]
+    fn register_domain_leaves_the_config_alone_when_the_file_write_fails() {
+        let (root, mut store) =
+            testscratch::store_with("d8dc-order", "version: '1'\ndomains: {}\n", true);
+        // Block the file leg: the target path is a directory.
+        std::fs::create_dir_all(root.join(".mulch/expertise/blocked.jsonl")).expect("block");
+        let config_path = root.join(".mulch/mulch.config.yaml");
+        let before = std::fs::read_to_string(&config_path).expect("config");
+
+        let error = store.register_domain("blocked").expect_err("blocked path");
+
+        assert!(
+            matches!(error, Error::Write { .. }),
+            "typed write error: {error:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&config_path).expect("config"),
+            before
+        );
+        assert!(!store.domains().iter().any(|domain| domain == "blocked"));
         std::fs::remove_dir_all(&root).ok();
     }
 }

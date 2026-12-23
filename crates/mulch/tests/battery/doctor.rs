@@ -762,6 +762,31 @@ mod battery_s24 {
         );
     }
 
+    /// A configured domain without its file is repaired even when
+    /// `.mulch/expertise/` itself is missing (mulch-d8dc: the shape of
+    /// every fresh clone, and the state a failed `add` left behind —
+    /// `doctor --fix` used to die on the same missing directory, which
+    /// left the store without a mulch-native way out).
+    #[test]
+    fn doctor_fix_creates_a_missing_domain_file_without_the_expertise_dir() {
+        let ours = TempDir::new("fix-nodir");
+        let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
+        let _ = run_in(&ours.0, Path::new(mulch_bin()), &["add", "dev"]);
+        // the clone's shape: a configured domain, no expertise directory
+        std::fs::remove_dir_all(ours.0.join(".mulch/expertise")).expect("drop the dir");
+
+        let ours_run = run_in(&ours.0, Path::new(mulch_bin()), &["doctor", "--fix"]);
+        assert_eq!(ours_run.code, 0, "{}", ours_run.stderr);
+        assert!(
+            ours_run
+                .stdout
+                .contains("\u{2713} Created missing JSONL file for domain \"dev\""),
+            "{}",
+            ours_run.stdout
+        );
+        assert_eq!(read_store_file(&ours.0, "expertise/dev.jsonl"), "");
+    }
+
     /// Several orphan files adopt in the directory's own iteration
     /// order (the `readdir` stream).
     #[test]
