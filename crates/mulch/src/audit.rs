@@ -22,7 +22,7 @@ use crate::prime_ranking::TRACKERS;
 use crate::records::LineRecord;
 use crate::stale::{StaleRule, StaleVerdict};
 use crate::store_files::StoreFiles;
-use crate::{Config, Result, truthy};
+use crate::{Result, truthy};
 
 /// Words that indicate a convention encodes a rule or rationale
 /// rather than restating code structure (mirrors the Python
@@ -641,7 +641,7 @@ pub fn compute_audit(
 ) -> Result<AuditReport> {
     let config = store.config();
     let audit_cfg = config.audit()?;
-    let (domains, ignored) = select_domains(config, audit_cfg.as_ref(), domain, cli_ignored);
+    let (domains, ignored) = select_domains(store, audit_cfg.as_ref(), domain, cli_ignored);
 
     // basename(resolve(cwd)) || cwd
     let repo = cwd.file_name().map_or_else(
@@ -1026,7 +1026,7 @@ pub fn build_suggestions(
 ) -> Result<SuggestPayload> {
     let config = store.config();
     let audit_cfg = config.audit()?;
-    let (domains, _) = select_domains(config, audit_cfg.as_ref(), domain, cli_ignored);
+    let (domains, _) = select_domains(store, audit_cfg.as_ref(), domain, cli_ignored);
     let items = read_domain_records(store, &domains)?;
     let stale_rule = StaleRule::from_shelf_life(&config.effective_shelf_life());
 
@@ -1120,34 +1120,45 @@ pub fn build_suggestions(
 /// The domain selection both walks share: `--domain` scopes to the
 /// one domain; otherwise the config domains minus the ignored
 /// (config-ignored ⊕ CLI-ignored, first occurrence kept — the
-/// reference's Set union order).
+/// reference's Set union order). Every addressed name resolves
+/// through the store first (ADR-0006, mulch-726f): an alias exclusion
+/// or scope lands on the canonical domain.
 fn select_domains(
-    config: &Config,
+    store: &StoreFiles,
     audit_cfg: Option<&AuditConfig>,
     domain: Option<&str>,
     cli_ignored: &[String],
 ) -> (Vec<String>, Vec<String>) {
-    let all: Vec<String> = config.domains().into_iter().map(str::to_string).collect();
+    let all: Vec<String> = store
+        .config()
+        .domains()
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     let mut ignored: Vec<String> = Vec::new();
     for name in audit_cfg
         .iter()
         .flat_map(|cfg| cfg.ignore_domains.iter().flatten())
     {
+        let name = store.resolve_domain(name);
         if !ignored.iter().any(|seen| seen == name) {
-            ignored.push(name.clone());
+            ignored.push(name.to_string());
         }
     }
     for name in cli_ignored {
+        let name = store.resolve_domain(name);
         if !ignored.iter().any(|seen| seen == name) {
-            ignored.push(name.clone());
+            ignored.push(name.to_string());
         }
     }
     let domains = match domain {
-        Some(domain) => all
-            .iter()
-            .filter(|d| d.as_str() == domain)
-            .cloned()
-            .collect(),
+        Some(domain) => {
+            let domain = store.resolve_domain(domain);
+            all.iter()
+                .filter(|d| d.as_str() == domain)
+                .cloned()
+                .collect()
+        }
         None => all
             .iter()
             .filter(|d| !ignored.iter().any(|ignored| ignored.as_str() == d.as_str()))

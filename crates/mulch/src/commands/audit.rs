@@ -19,8 +19,9 @@ use mulch::audit::{AuditReport, SuggestAction, SuggestPayload, floor_pct};
 use serde_json::{Map, Value};
 
 use crate::cli::GlobalOpts;
-use crate::commands::failure::render_core_error;
-use crate::commands::store::locate_error;
+use crate::commands::failure::{domain_failure, render_core_error};
+use crate::commands::input::comma_list;
+use crate::commands::store::{DomainVerdict, classify_domain, locate_error};
 use crate::output::{Failure, failure_envelope, print_json, success_envelope};
 
 /// The no-store sentence (audit.ts `existsSync` gate).
@@ -46,26 +47,45 @@ pub(super) fn run(
         Err(source) => return Err(locate_error("audit", &source)),
     };
 
-    let cli_ignored: Vec<String> = ignore_domains.map_or_else(Vec::new, |list| {
-        list.split(',')
-            .map(str::trim)
-            .filter(|item| !item.is_empty())
-            .map(str::to_string)
-            .collect()
-    });
+    let cli_ignored: Vec<String> = ignore_domains.map_or_else(Vec::new, comma_list);
 
-    if let Some(name) = domain
-        && !store.config().domains().contains(&name)
-    {
-        return early_error(opts, ci, &format!("Domain \"{name}\" not found in config."));
-    }
+    // The one addressing seam (mulch-726f, ADR-0006): a configured
+    // domain or a live alias (resolved onto its canonical) scopes the
+    // audit; the failed verdicts word the shared failure (json/ci
+    // envelopes on stderr, exit 1; `--ci` implies the envelope).
+    let resolved_domain = match domain {
+        Some(name) => match classify_domain(&store, name) {
+            DomainVerdict::Canonical(canonical) | DomainVerdict::AliasOf(canonical) => {
+                Some(canonical)
+            }
+            verdict @ (DomainVerdict::Unknown | DomainVerdict::NotAName) => {
+                // `--ci` implies the json envelope (and the bare
+                // sentence) even without the global flag.
+                let failure = domain_failure(
+                    "audit",
+                    name,
+                    &verdict,
+                    &store.domains(),
+                    opts.json || ci,
+                    None,
+                );
+                if ci && !opts.json {
+                    print_json(&failure.envelope, true);
+                    return Err(Failure::rendered_exit("audit"));
+                }
+                return Err(failure);
+            }
+        },
+        None => None,
+    };
 
     let now = jiff::Timestamp::now();
-    let report = mulch::audit::compute_audit(&store, &cwd, domain, &cli_ignored, now)
-        .map_err(|source| Failure::error_line("audit", render_core_error(&source)))?;
+    let report =
+        mulch::audit::compute_audit(&store, &cwd, resolved_domain.as_deref(), &cli_ignored, now)
+            .map_err(|source| Failure::error_line("audit", render_core_error(&source)))?;
     let suggest_payload = if suggest {
         Some(
-            mulch::audit::build_suggestions(&store, domain, &cli_ignored, now)
+            mulch::audit::build_suggestions(&store, resolved_domain.as_deref(), &cli_ignored, now)
                 .map_err(|source| Failure::error_line("audit", render_core_error(&source)))?,
         )
     } else {
@@ -99,9 +119,10 @@ pub(super) fn run(
     Ok(())
 }
 
-/// The no-store / unknown-domain surface: plain red stderr line, or
-/// the JSON error envelope on STDERR when `--json` or `--ci`
-/// (outputJsonError); exit 1.
+/// The no-store surface: plain red stderr line, or the JSON error
+/// envelope on STDERR when `--json` or `--ci` (outputJsonError), exit
+/// code 1. Domain verdicts go through the shared constructor
+/// ([`domain_failure`]).
 fn early_error(opts: &GlobalOpts, ci: bool, message: &str) -> Result<(), Failure> {
     if opts.json {
         return Err(Failure::handled_on_stderr("audit", message));

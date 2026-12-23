@@ -103,8 +103,8 @@ fn audit_no_store_error_matches_in_both_modes() {
     assert_eq!(ci.stdout, "");
 }
 
-/// The unknown-domain error carries the pinned shape, in plain,
-/// json, and ci mode.
+/// The unknown-domain error carries the one shared shape (mulch-726f:
+/// audit joined the verdict constructor), in plain, json, and ci mode.
 #[test]
 fn audit_unknown_domain_error_matches() {
     let (_root, ours) = proj_store("audit-unkdomain", MIXED_CONFIG);
@@ -122,8 +122,50 @@ fn audit_unknown_domain_error_matches() {
             "audit", "--domain", "nope"
         ])
         .stderr,
-        "Domain \"nope\" not found in config.\n"
+        "Error: Domain \"nope\" not found in config. Available domains: dev, ops\nHint: Run \
+         `mulch add nope` to create this domain, or check .mulch/mulch.config.yaml\n"
     );
+    // the json and ci channels carry the bare sentence envelope on stderr
+    let json = run_in(&ours, Path::new(mulch_bin()), &[
+        "--json", "audit", "--domain", "nope",
+    ]);
+    assert_eq!(
+        json.stderr,
+        error_envelope(
+            "audit",
+            "Domain \"nope\" not found in config. Available domains: dev, ops"
+        )
+    );
+}
+
+/// The addressing seam reaches audit (mulch-726f, ADR-0006): an alias
+/// scopes to its canonical domain, and an alias in `--ignore-domains`
+/// excludes the canonical instead of being a no-op.
+#[test]
+fn audit_resolves_aliases_in_domain_and_ignores() {
+    let config = "version: '1'\ndomains:\n  dev: {}\n  ops: {}\n\
+                  domain_aliases:\n  develop: dev\n  devloop: develop\n  opsx: ops\n";
+    let (_root, ours) = proj_store("audit-alias", config);
+    let scoped = run_in(&ours, Path::new(mulch_bin()), &[
+        "--json", "audit", "--domain", "devloop",
+    ]);
+    assert_eq!(scoped.code, 0, "{}", scoped.stderr);
+    let report: serde_json::Value = serde_json::from_str(&scoped.stdout).expect("json parses");
+    assert_eq!(report["report"]["domains"], serde_json::json!(["dev"]));
+    assert_eq!(report["report"]["total_records"], serde_json::json!(10));
+    let ignored = run_in(&ours, Path::new(mulch_bin()), &[
+        "--json",
+        "audit",
+        "--ignore-domains",
+        "opsx",
+    ]);
+    let report: serde_json::Value = serde_json::from_str(&ignored.stdout).expect("json parses");
+    assert_eq!(
+        report["report"]["ignored_domains"],
+        serde_json::json!(["ops"])
+    );
+    assert_eq!(report["report"]["domains"], serde_json::json!(["dev"]));
+    assert_eq!(report["report"]["total_records"], serde_json::json!(10));
 }
 
 /// The full JSON report carries the pinned shape (same directory

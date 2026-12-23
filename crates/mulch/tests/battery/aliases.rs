@@ -167,6 +167,44 @@ fn delete_domain_of_an_aliased_canonical_is_refused() {
     assert_eq!(status.code, 0, "store still opens: {}", status.stderr);
 }
 
+/// Deleting an ALIAS is refused with the alias verdict (mulch-726f):
+/// an alias is an address, not a domain, and the hint names the
+/// canonical instead of offering `mulch add <alias>` (which `add`
+/// refuses). Nothing changes.
+#[test]
+fn delete_domain_of_an_alias_names_the_canonical() {
+    let dir = alias_store("alias-delete-alias");
+    let run = run_in(&dir.0, Path::new(mulch_bin()), &[
+        "delete-domain",
+        "devloop",
+        "--yes",
+    ]);
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stderr,
+        "Error: Domain \"devloop\" is an alias of \"dev\", not a domain. Available domains: \
+         dev, rust\nHint: Use \"dev\" instead; aliases live under domain_aliases in \
+         .mulch/mulch.config.yaml\n"
+    );
+    let json = run_in(&dir.0, Path::new(mulch_bin()), &[
+        "--json",
+        "delete-domain",
+        "devloop",
+    ]);
+    assert_eq!(json.code, 1);
+    assert_eq!(
+        json.stderr,
+        error_envelope(
+            "delete-domain",
+            "Domain \"devloop\" is an alias of \"dev\", not a domain. Available domains: dev, \
+             rust"
+        )
+    );
+    let config = read_store_file(&dir.0, "mulch.config.yaml");
+    assert!(config.contains("dev: {}"), "config untouched: {config}");
+    assert!(dir.0.join(".mulch/expertise/dev.jsonl").exists());
+}
+
 /// `doctor --fix` leaves alias-named orphans alone (mulch-8deb):
 /// adopting one would turn the very fragmentation ADR-0006 targets
 /// into an unopenable store. The orphan warning survives the run —

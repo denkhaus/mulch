@@ -12,7 +12,7 @@ use std::path::Path;
 
 use mulch::StoreLocation;
 
-use super::failure::{render_core_error, resolve_failure, unknown_domain_failure};
+use super::failure::{domain_failure, render_core_error, resolve_failure};
 use crate::output::Failure;
 
 /// The handled-error message for a missing store (status et al.).
@@ -126,6 +126,69 @@ fn chain_message_from(error: &mulch::Error) -> String {
     crate::output::chain_message(error)
 }
 
+/// How one user-supplied domain address classifies against the store
+/// (mulch-726f; ADR-0006): the ONE vocabulary of the addressing seam.
+/// Worded only by [`super::failure::domain_failure`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DomainVerdict {
+    /// A configured domain, addressed by this canonical name.
+    Canonical(String),
+    /// A live alias of the canonical domain (an address, not a domain).
+    AliasOf(String),
+    /// A well-formed name that is neither configured nor an alias.
+    Unknown,
+    /// A name that fails the charset law and can never be configured.
+    NotAName,
+}
+
+/// Classifies an address without deciding what the command does with
+/// it (mulch-726f): configured domains stay canonical, live aliases
+/// name their canonical end (transitive chains included), everything
+/// else splits into a well-formed unknown and a not-a-name.
+pub(crate) fn classify_domain(store: &mulch::StoreFiles, name: &str) -> DomainVerdict {
+    if store.domains().iter().any(|domain| domain == name) {
+        return DomainVerdict::Canonical(name.to_string());
+    }
+    if store.alias_target_of(name).is_some() {
+        return DomainVerdict::AliasOf(store.resolve_domain(name).to_string());
+    }
+    if mulch::is_valid_domain(name) {
+        DomainVerdict::Unknown
+    } else {
+        DomainVerdict::NotAName
+    }
+}
+
+/// Resolves one address for read/write addressing (mulch-8452,
+/// mulch-726f): a configured domain or a live alias lands on its
+/// canonical domain (ADR-0006), anything else is the verdict's failure.
+/// Every single-domain entry speaks through here, and the set and scope
+/// arms wrap it.
+///
+/// # Errors
+///
+/// [`domain_failure`]'s [`Failure`] for the [`DomainVerdict::Unknown`]
+/// and [`DomainVerdict::NotAName`] arms.
+pub(crate) fn resolve_address(
+    command: &'static str,
+    store: &mulch::StoreFiles,
+    name: &str,
+    json: bool,
+    not_a_name_hint: Option<&str>,
+) -> Result<String, Failure> {
+    match classify_domain(store, name) {
+        DomainVerdict::Canonical(canonical) | DomainVerdict::AliasOf(canonical) => Ok(canonical),
+        verdict @ (DomainVerdict::Unknown | DomainVerdict::NotAName) => Err(domain_failure(
+            command,
+            name,
+            &verdict,
+            &store.domains(),
+            json,
+            not_a_name_hint,
+        )),
+    }
+}
+
 /// The addressing table's single-domain arm (mulch-8452; the D3
 /// prologue half of mulch-0e87): resolve the address onto its
 /// canonical domain (alias chains included, ADR-0006), require
@@ -134,12 +197,12 @@ fn chain_message_from(error: &mulch::Error) -> String {
 /// timing); order-pinned commands interleave their own checks around
 /// this. Every single-domain entry (archive, delete, move's two ends,
 /// record's write path, edit/outcome through [`locate_record`]) speaks
-/// through this, and the set arm wraps it.
+/// through this, and the set and scope arms wrap it.
 ///
 /// # Errors
 ///
-/// [`unknown_domain_failure`]'s [`Failure`] when the address is not a
-/// configured domain.
+/// [`domain_failure`]'s [`Failure`] when the address is not a
+/// configured domain or a live alias.
 pub(crate) fn ensure_domain<'a>(
     command: &'static str,
     store: &'a mulch::StoreFiles,
@@ -152,29 +215,18 @@ pub(crate) fn ensure_domain<'a>(
     // map or be the argument itself (a non-alias) — hence the
     // twice-bound lifetime.
     let canonical = store.resolve_domain(domain);
-    ensure_canonical(command, store, canonical, json)
-}
-
-/// The addressing table's check-only arm: prime resolves its names at
-/// ENTRY (for dedupe and the exclusion walk), so its validation must
-/// not walk the alias map a second time — membership is the whole
-/// check from there (mulch-8452: resolve once, validate once).
-///
-/// # Errors
-///
-/// [`unknown_domain_failure`]'s [`Failure`] when `canonical` is not a
-/// configured domain.
-pub(crate) fn ensure_canonical<'a>(
-    command: &'static str,
-    store: &mulch::StoreFiles,
-    canonical: &'a str,
-    json: bool,
-) -> Result<&'a str, Failure> {
-    let domains = store.domains();
-    if domains.iter().any(|domain| domain == canonical) {
+    if store.domains().iter().any(|known| known == canonical) {
         return Ok(canonical);
     }
-    Err(unknown_domain_failure(command, canonical, &domains, json))
+    let verdict = classify_domain(store, canonical);
+    Err(domain_failure(
+        command,
+        canonical,
+        &verdict,
+        &store.domains(),
+        json,
+        None,
+    ))
 }
 
 /// The addressing table's set arm: `None` is every configured domain
@@ -185,8 +237,8 @@ pub(crate) fn ensure_canonical<'a>(
 ///
 /// # Errors
 ///
-/// [`unknown_domain_failure`]'s [`Failure`] when the address is not a
-/// configured domain.
+/// [`domain_failure`]'s [`Failure`] when the address is not a
+/// configured domain or a live alias.
 pub(crate) fn resolve_domain_set(
     command: &'static str,
     store: &mulch::StoreFiles,
@@ -199,6 +251,59 @@ pub(crate) fn resolve_domain_set(
         ]),
         None => Ok(store.domains()),
     }
+}
+
+/// Resolves and validates a domain-address SCOPE (mulch-726f, ADR-0006):
+/// aliases resolve onto their canonical domain, every name validates
+/// in requested-then-excluded order — a not-a-name verdict before the
+/// membership check (mulch-d9b8) — and the returned target set is the
+/// canonical union (requested minus exclusions) in config order.
+///
+/// # Errors
+///
+/// [`domain_failure`]'s [`Failure`] for the first failing name.
+pub(crate) fn resolve_domain_scope(
+    command: &'static str,
+    store: &mulch::StoreFiles,
+    requested: &[String],
+    excluded: &[String],
+    json: bool,
+    not_a_name_hint: &dyn Fn(&str) -> String,
+) -> Result<Vec<String>, Failure> {
+    let mut resolved_requested: Vec<String> = Vec::new();
+    for name in requested {
+        let hint = not_a_name_hint(name);
+        let canonical = resolve_address(command, store, name, json, Some(&hint))?;
+        if !resolved_requested.contains(&canonical) {
+            resolved_requested.push(canonical);
+        }
+    }
+    let mut resolved_excluded: Vec<String> = Vec::new();
+    for name in excluded {
+        let hint = not_a_name_hint(name);
+        let canonical = resolve_address(command, store, name, json, Some(&hint))?;
+        if !resolved_excluded.contains(&canonical) {
+            resolved_excluded.push(canonical);
+        }
+    }
+    let spec = mulch::DomainSpec::Union {
+        domains: resolved_requested,
+        exclude: resolved_excluded,
+    };
+    mulch::domain_set(&store.domains(), &spec).map_err(|unknown| {
+        // Unreachable: every member was validated above. Rendering the
+        // verdict keeps a future desync honest instead of swallowing
+        // it (mulch-8452).
+        let verdict = classify_domain(store, &unknown.domain);
+        domain_failure(
+            command,
+            &unknown.domain,
+            &verdict,
+            &unknown.available,
+            json,
+            None,
+        )
+    })
 }
 
 /// The READ VIEW's mtime (mulch-7112): the newest file among the
@@ -477,21 +582,129 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
-    /// The check-only arm (prime's pre-resolved names) validates
-    /// membership without walking the alias map: a canonical passes,
-    /// an alias name does NOT resolve here (the caller already did).
+    /// The verdict table (mulch-726f): every arm, with a chained alias
+    /// resolving to its canonical end.
     #[test]
-    fn ensure_canonical_checks_membership_without_resolving() {
-        let (root, store) = alias_store("set-canonical");
+    fn classify_domain_has_one_arm_per_address_shape() {
+        let (root, store) = alias_store("verdict-arms");
         assert_eq!(
-            ensure_canonical("prime", &store, "dev", false).expect("canonical"),
-            "dev"
+            classify_domain(&store, "dev"),
+            DomainVerdict::Canonical("dev".to_string())
         );
-        assert!(
-            ensure_canonical("prime", &store, "develop", false).is_err(),
-            "an alias name is not a configured domain"
+        assert_eq!(
+            classify_domain(&store, "develop"),
+            DomainVerdict::AliasOf("dev".to_string())
+        );
+        assert_eq!(
+            classify_domain(&store, "devloop"),
+            DomainVerdict::AliasOf("dev".to_string())
+        );
+        assert_eq!(classify_domain(&store, "nope"), DomainVerdict::Unknown);
+        assert_eq!(
+            classify_domain(&store, "src/roster.py"),
+            DomainVerdict::NotAName
         );
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The scope arm (mulch-726f): requested names resolve and dedupe
+    /// first-wins, exclusions resolve too, and the target set is the
+    /// canonical union in config order.
+    #[test]
+    fn resolve_domain_scope_resolves_dedupes_and_unions() {
+        let (root, store) = alias_store("scope");
+        let requested = ["devloop".to_string(), "rs".to_string(), "dev".to_string()];
+        let excluded = ["rust".to_string()];
+        let targets =
+            resolve_domain_scope("prime", &store, &requested, &excluded, false, &|name| {
+                format!("hint for {name}")
+            })
+            .expect("scope resolves");
+        // aliases resolved, requested deduped, exclusion applied, config order
+        assert_eq!(targets, vec!["dev".to_string()]);
+        let both = resolve_domain_scope("prime", &store, &[], &[], false, &str::to_string)
+            .expect("empty scope is every domain");
+        assert_eq!(both, vec!["dev".to_string(), "rust".to_string()]);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Scope validation order is requested-then-excluded, and within a
+    /// name the shape verdict precedes membership (mulch-d9b8): the
+    /// command's `--files` hint reaches a not-a-name in either list.
+    #[test]
+    fn resolve_domain_scope_validates_requested_before_excluded() {
+        let (root, store) = alias_store("scope-order");
+        let hint = |name: &str| format!("custom hint for {name}");
+        // an unknown requested name beats an invalid exclusion
+        let Err(failure) = resolve_domain_scope(
+            "prime",
+            &store,
+            &["nope".to_string()],
+            &["src/x.py".to_string()],
+            false,
+            &hint,
+        ) else {
+            panic!("expected a miss");
+        };
+        assert!(
+            failure
+                .message
+                .starts_with("Error: Domain \"nope\" not found in config."),
+            "{}",
+            failure.message
+        );
+        // a not-a-name exclusion carries the command's hint
+        let Err(failure) = resolve_domain_scope(
+            "prime",
+            &store,
+            &["dev".to_string()],
+            &["src/x.py".to_string()],
+            false,
+            &hint,
+        ) else {
+            panic!("expected a miss");
+        };
+        assert!(
+            failure.message.ends_with("Hint: custom hint for src/x.py"),
+            "{}",
+            failure.message
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The structural pin (mulch-726f): no domain-addressing command
+    /// checks raw config membership around the seam — the bypass audit
+    /// and delete-domain carried is one grep away from returning.
+    #[test]
+    fn domain_addressing_commands_delegate_to_the_seam() {
+        let sources = [
+            ("audit", include_str!("audit.rs"), "classify_domain"),
+            (
+                "delete_domain",
+                include_str!("delete_domain.rs"),
+                "classify_domain",
+            ),
+            (
+                "prime",
+                include_str!("prime/mod.rs"),
+                "resolve_domain_scope",
+            ),
+            ("ready", include_str!("ready.rs"), "resolve_domain_set"),
+        ];
+        for (name, source, seam_use) in sources {
+            assert!(
+                !source.contains("config().domains()"),
+                "{name} checks raw config domains"
+            );
+            assert!(
+                !source.contains(".domains().iter().any("),
+                "{name} checks raw membership"
+            );
+            assert!(
+                source.contains(seam_use),
+                "{name} no longer delegates to the addressing seam ({seam_use})"
+            );
+        }
     }
 
     /// compact joins the ONE domain shape (mulch-fb63): the

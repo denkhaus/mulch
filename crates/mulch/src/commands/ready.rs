@@ -14,7 +14,7 @@ use mulch::{date_ms, now_ms, time_ago};
 use serde_json::{Map, Value};
 
 use crate::cli::GlobalOpts;
-use crate::commands::failure::{flag_value_failure, render_core_error};
+use crate::commands::failure::{flag_value_failure, invalid_domain_name_failure};
 use crate::commands::store::open_store;
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
@@ -141,14 +141,10 @@ pub(crate) fn run(
 }
 
 /// `getExpertisePath`'s name check failure (`validateDomainName`),
-/// rendered through the shared typed error.
+/// constructed by the shared domain-name verdict constructor
+/// (mulch-726f).
 fn invalid_domain(domain: &str) -> Failure {
-    Failure::error_line(
-        "ready",
-        render_core_error(&mulch::Error::InvalidDomain {
-            domain: domain.to_string(),
-        }),
-    )
+    invalid_domain_name_failure("ready", domain)
 }
 
 /// One plain row: `  <id>  <age padded 10><domain padded

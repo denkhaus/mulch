@@ -8,6 +8,7 @@
 
 use crate::cli::GlobalOpts;
 use crate::commands::input::read_confirmation;
+use crate::commands::store::{DomainVerdict, classify_domain};
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
 /// Runs `delete-domain`.
@@ -25,17 +26,32 @@ pub(super) fn run(
         crate::commands::store::open_store_mut("delete-domain", true)?
     };
 
-    let domains = store.domains();
-    if !domains.iter().any(|d| d == domain) {
-        return Err(not_in_config(opts, domain, &domains));
-    }
+    // The one addressing verdict (mulch-726f): a configured domain is
+    // deleted by its canonical name; an alias is an address, not a
+    // domain (the hint names the canonical); unknown and invalid names
+    // render the shared failure.
+    let available = store.domains();
+    let domain = match classify_domain(&store, domain) {
+        DomainVerdict::Canonical(canonical) => canonical,
+        verdict
+        @ (DomainVerdict::AliasOf(_) | DomainVerdict::Unknown | DomainVerdict::NotAName) => {
+            return Err(crate::commands::failure::domain_failure(
+                "delete-domain",
+                domain,
+                &verdict,
+                &available,
+                opts.json,
+                None,
+            ));
+        }
+    };
 
     // Strict read: malformed lines abort before anything is deleted
     // (the shared read seam — identical failure shape, mulch-cde9).
     let records = crate::commands::store::read_domain_records(
         "delete-domain",
         &store,
-        domain,
+        &domain,
         opts.allow_unknown_types,
     )?;
     let record_count = records.len();
@@ -80,7 +96,7 @@ pub(super) fn run(
     }
 
     // One domain-level operation: config rewrite + live-file removal.
-    store.delete_domain(domain).map_err(|source| {
+    store.delete_domain(&domain).map_err(|source| {
         Failure::handled("delete-domain", crate::output::chain_message(&source))
     })?;
 
@@ -106,12 +122,6 @@ fn print_prompt(text: &str) {
     use std::io::Write as _;
     print!("{text} ");
     let _ = std::io::stdout().flush();
-}
-
-/// The unknown-domain failure: plain mode carries the add-hint, json
-/// mode the available-domains list (reference divergence).
-fn not_in_config(opts: &GlobalOpts, domain: &str, available: &[String]) -> Failure {
-    crate::commands::failure::unknown_domain_failure("delete-domain", domain, available, opts.json)
 }
 
 /// A `serde_json::Map` from a `json!` macro result.

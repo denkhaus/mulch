@@ -40,11 +40,9 @@ use serde_json::{Map, Value};
 
 use crate::cli::{GlobalOpts, PrimeArgs};
 use crate::commands::active_work::resolve_active_work;
-use crate::commands::failure::unknown_domain_failure_with_hint;
 use crate::commands::git_context::GitContext;
 use crate::commands::hooks_surface::{HookPhase, print_hook_warnings};
 use crate::commands::input::comma_list;
-use crate::commands::store::ensure_canonical;
 use crate::output::{Failure, print_line};
 
 /// One loaded domain: records plus the file's mtime.
@@ -82,24 +80,21 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
         ));
     }
 
-    // positional domains first, then --domain, deduped first-wins.
-    // Aliases resolve onto canonical domains at entry (ADR-0006): a
-    // requested or excluded alias addresses the canonical domain.
-    let mut requested: Vec<String> = Vec::new();
-    for domain in args.domains.iter().chain(args.domain.iter()) {
-        let resolved = store.resolve_domain(domain).to_string();
-        if !requested.contains(&resolved) {
-            requested.push(resolved);
-        }
-    }
-    let excluded: Vec<String> = args
-        .exclude_domain
+    // positional domains first, then --domain; exclusions separately.
+    // Resolution and validation belong to the one addressing seam,
+    // called after the manifest guard (mulch-726f).
+    let requested_raw: Vec<String> = args
+        .domains
         .iter()
-        .map(|domain| store.resolve_domain(domain).to_string())
+        .chain(args.domain.iter())
+        .cloned()
         .collect();
+    let excluded_raw: Vec<String> = args.exclude_domain.clone();
 
-    let is_scoped =
-        !requested.is_empty() || !excluded.is_empty() || args.context || !args.files.is_empty();
+    let is_scoped = !requested_raw.is_empty()
+        || !excluded_raw.is_empty()
+        || args.context
+        || !args.files.is_empty();
 
     if args.manifest && is_scoped {
         return Err(prime_error(
@@ -114,44 +109,21 @@ pub(super) fn run(opts: &GlobalOpts, args: &PrimeArgs) -> Result<(), Failure> {
         .flatten()
         .and_then(|prime| prime.default_mode.clone());
 
-    // Unknown-domain validation, requested first, then exclusions —
-    // and within each list the shape before the membership: a name
-    // that cannot be a domain at all is reported before it is looked
-    // up (mulch-d9b8). The extra paths of `--files a b c` land in the
-    // `[DOMAINS]...` positional, and the generic `mulch add` hint
-    // would send the caller into `Invalid domain name`. The names are
-    // ALREADY canonical (resolved at entry above), so the membership
-    // check is the table's check-only arm — no second alias walk
-    // (mulch-8452).
-    let available = store.domains();
-    let well_formed = |domain: &str| {
-        mulch::is_valid_domain(domain)
-            .then_some(())
-            .ok_or_else(|| not_a_domain_failure(domain, &available, json_mode))
-    };
-    for domain in &requested {
-        well_formed(domain)?;
-        ensure_canonical("prime", &store, domain, json_mode)?;
-    }
-    for domain in &excluded {
-        well_formed(domain)?;
-        ensure_canonical("prime", &store, domain, json_mode)?;
-    }
-    let union = mulch::DomainSpec::Union {
-        domains: requested,
-        exclude: excluded.clone(),
-    };
-    let target_domains = mulch::domain_set(&available, &union).map_err(|unknown| {
-        // Unreachable: every member was validated above. Rendering
-        // the table's own failure keeps a future desync honest
-        // instead of swallowing it (mulch-8452).
-        crate::commands::failure::unknown_domain_failure(
-            "prime",
-            &unknown.domain,
-            &unknown.available,
-            json_mode,
-        )
-    })?;
+    // One addressing seam (mulch-726f, ADR-0006): aliases resolve onto
+    // canonical domains, every name validates requested-then-excluded
+    // with the shape before the membership check (mulch-d9b8), and the
+    // target set is the canonical union in config order. The extra
+    // paths of `--files a b c` land in the `[DOMAINS]...` positional
+    // and get the --files syntax hint instead of the generic
+    // `mulch add` one.
+    let target_domains = crate::commands::store::resolve_domain_scope(
+        "prime",
+        &store,
+        &requested_raw,
+        &excluded_raw,
+        json_mode,
+        &not_a_domain_hint,
+    )?;
 
     // --context resolves the changed-file set before the budget parse.
     let mut files_to_filter: Option<Vec<String>> = None;
@@ -657,21 +629,14 @@ fn file_paths(files: &[String]) -> Vec<String> {
     files.iter().flat_map(|list| comma_list(list)).collect()
 }
 
-/// The failure for a requested or excluded name that cannot be a
-/// domain (mulch-d9b8): the shared unknown-domain sentence and
-/// envelope, with a plain-channel hint naming `--files`' syntax instead
-/// of the generic `mulch add <name>` (which answers `Invalid domain
-/// name`).
-fn not_a_domain_failure(domain: &str, available: &[String], json: bool) -> Failure {
-    unknown_domain_failure_with_hint(
-        "prime",
-        domain,
-        available,
-        json,
-        Some(&format!(
-            "\"{domain}\" is not a domain name. A file path belongs in --files: one path per \
-             flag (--files a --files b), or comma-separated (--files a,b)."
-        )),
+/// The hint for a requested or excluded name that cannot be a domain
+/// (mulch-d9b8): a file path belongs in --files, not in a domain
+/// slot. The scope seam passes it to the one verdict constructor as
+/// the not-a-name hint.
+fn not_a_domain_hint(domain: &str) -> String {
+    format!(
+        "\"{domain}\" is not a domain name. A file path belongs in --files: one path per flag \
+         (--files a --files b), or comma-separated (--files a,b)."
     )
 }
 
@@ -717,22 +682,15 @@ mod tests {
         );
     }
 
-    /// The not-a-domain failure shares the unknown-domain sentence and
-    /// envelope; only the plain hint differs (mulch-d9b8).
+    /// The not-a-domain hint names the `--files` syntax (mulch-d9b8);
+    /// the verdict constructor composes it with the shared sentence
+    /// (mulch-726f).
     #[test]
-    fn not_a_domain_failure_swaps_only_the_hint() {
-        let available = vec!["dev".to_string()];
-        let plain = not_a_domain_failure("src/roster.py", &available, false);
+    fn not_a_domain_hint_names_the_file_flag() {
         assert_eq!(
-            plain.message,
-            "Error: Domain \"src/roster.py\" not found in config. Available domains: dev\n\
-             Hint: \"src/roster.py\" is not a domain name. A file path belongs in --files: one \
-             path per flag (--files a --files b), or comma-separated (--files a,b)."
-        );
-        assert!(plain.envelope_on_stderr());
-        assert_eq!(
-            not_a_domain_failure("src/roster.py", &available, true).message,
-            "Domain \"src/roster.py\" not found in config. Available domains: dev"
+            not_a_domain_hint("src/roster.py"),
+            "\"src/roster.py\" is not a domain name. A file path belongs in --files: one path \
+             per flag (--files a --files b), or comma-separated (--files a,b)."
         );
     }
 }
