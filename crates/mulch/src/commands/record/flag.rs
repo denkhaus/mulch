@@ -201,6 +201,23 @@ fn unused_positional_failure(record_type: &str, unused: &UnusedPositional) -> Fa
     )
 }
 
+/// The ambiguous-positional failure (mulch-fa19): the value right
+/// behind a list flag's value has two readings, so the command asks
+/// for one of them instead of picking. `flag` is the long flag; the
+/// hint names how THAT flag spells several values (the comma lists and
+/// the repeatable `--dir-anchor` differ).
+pub(super) fn ambiguous_positional_failure(flag: &str, token: &str) -> Failure {
+    let hint = crate::cli::list_flag_hint(flag).unwrap_or_default();
+    Failure::error_line(
+        "record",
+        format_args!(
+            "ambiguous positional argument \"{token}\" right after {flag}: another {flag} value \
+             or the content? Write several values as {hint}. Pass the content as --content, or \
+             place it before the flag."
+        ),
+    )
+}
+
 /// The missing-required-flag failure with the reference's Retry hint
 /// (buildRetryCommand, mulch-2153): the echo mirrors the reference's
 /// argument order — the positional content first (bare,

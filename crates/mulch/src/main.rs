@@ -39,6 +39,7 @@ fn main() -> ExitCode {
         Err(error) => return render_parse_failure(&error),
     };
     cli::inject_dynamic(&mut cli, &matches, &dynamic);
+    cli::annotate_record_positional(&mut cli, &matches);
     let Some(command) = cli.command.as_ref() else {
         if cli.version {
             #[allow(clippy::print_stdout, reason = "version renders on stdout")]

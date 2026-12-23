@@ -340,8 +340,18 @@ pub(crate) struct RecordArgs {
     /// Target domain.
     pub(crate) domain: String,
 
-    /// Positional content shorthand (convention).
+    /// Positional content shorthand (convention; pattern, reference
+    /// and guide read it as --description). Right behind the value of
+    /// a list flag it is ambiguous and rejected — use --content there.
     pub(crate) content: Option<String>,
+
+    /// The long list flag (`--files`, …) whose value the positional
+    /// `[CONTENT]` directly follows — set after parsing
+    /// ([`crate::cli::annotate_record_positional`], mulch-fa19):
+    /// `--files a b` reads as two files and as "a file, then the
+    /// content".
+    #[arg(skip)]
+    pub(crate) content_after_list: Option<&'static str>,
 
     /// Record type (the choice set is the store's registry —
     /// builtins plus configured custom types, filled in by
@@ -1154,6 +1164,64 @@ pub(crate) fn inject_dynamic(cli: &mut Cli, matches: &clap::ArgMatches, dynamic:
     }
 }
 
+/// The list flags of `record` and how each spells several values: a
+/// comma list takes ONE value per occurrence (a repeat is a clap
+/// conflict), `--dir-anchor` repeats. A bare token right behind such a
+/// value has two readings (mulch-fa19): id, the long flag, the hint.
+const RECORD_LIST_FLAGS: [(&str, &str, &str); 5] = [
+    ("files", "--files", "a comma list (--files a,b)"),
+    ("tags", "--tags", "a comma list (--tags a,b)"),
+    (
+        "relates_to",
+        "--relates-to",
+        "a comma list (--relates-to a,b)",
+    ),
+    (
+        "supersedes",
+        "--supersedes",
+        "a comma list (--supersedes a,b)",
+    ),
+    (
+        "dir_anchors",
+        "--dir-anchor",
+        "repeats (--dir-anchor a --dir-anchor b)",
+    ),
+];
+
+/// Notes on the parsed args a positional `[CONTENT]` that directly
+/// follows the value of a list flag (mulch-fa19): `--files a b` reads
+/// as two files and as "a file, then the content". Clap's index model
+/// (every switch, flag and value counts one index, comma-split values
+/// included) separates that constellation from every legal order. The
+/// args carry the long flag.
+pub(crate) fn annotate_record_positional(cli: &mut Cli, matches: &clap::ArgMatches) {
+    let Some(sub_matches) = matches.subcommand_matches("record") else {
+        return;
+    };
+    let Some(Command::Record(args)) = cli.command.as_mut() else {
+        return;
+    };
+    args.content_after_list = sub_matches.index_of("content").and_then(|content| {
+        RECORD_LIST_FLAGS
+            .iter()
+            .find(|(id, _, _)| {
+                sub_matches
+                    .indices_of(id)
+                    .is_some_and(|mut indices| indices.any(|index| index + 1 == content))
+            })
+            .map(|(_, long, _)| *long)
+    });
+}
+
+/// How a list flag of `record` spells several values — the hint of
+/// the ambiguous-positional failure.
+pub(crate) fn list_flag_hint(long: &str) -> Option<&'static str> {
+    RECORD_LIST_FLAGS
+        .iter()
+        .find(|(_, flag, _)| *flag == long)
+        .map(|(_, _, hint)| *hint)
+}
+
 /// Global flags that take a separate value token. The reference's
 /// only value-taking global today is `--format <format>`
 /// (cli.ts:130); `--format=x` carries its value inline and needs no
@@ -1202,6 +1270,81 @@ mod dynamic_flag_tests {
     use clap::CommandFactory as _;
 
     use super::*;
+
+    /// The ambiguity rule (mulch-fa19): a positional directly behind
+    /// a list flag's value is noted, in every spelling of the list —
+    /// separate token, `=`, comma list, repeat — and every other
+    /// order stays free, including the shorthand behind a single-value
+    /// flag.
+    #[test]
+    fn positional_behind_a_list_flag_value_is_ambiguous() {
+        use clap::FromArgMatches as _;
+
+        let after = |argv: &[&str]| {
+            let matches = Cli::command()
+                .try_get_matches_from(std::iter::once("mulch").chain(argv.iter().copied()))
+                .expect("argv parses");
+            let mut cli = Cli::from_arg_matches(&matches).expect("args derive");
+            annotate_record_positional(&mut cli, &matches);
+            match cli.command {
+                Some(Command::Record(args)) => args.content_after_list,
+                _ => panic!("argv must parse as a record invocation"),
+            }
+        };
+        // the ambiguous constellation, in every list spelling: a
+        // separate token, `=`, a comma list, and the repeatable flag
+        assert_eq!(
+            after(&["record", "d", "--files", "src/a.py", "src/b.py"]),
+            Some("--files")
+        );
+        assert_eq!(
+            after(&["record", "d", "--files=a.py", "text"]),
+            Some("--files")
+        );
+        assert_eq!(
+            after(&["record", "d", "--files", "a,b", "text"]),
+            Some("--files")
+        );
+        assert_eq!(
+            after(&["record", "d", "--dir-anchor", "src", "text"]),
+            Some("--dir-anchor")
+        );
+        assert_eq!(
+            after(&[
+                "record",
+                "d",
+                "--dir-anchor",
+                "a",
+                "--dir-anchor",
+                "b",
+                "text"
+            ]),
+            Some("--dir-anchor")
+        );
+        assert_eq!(
+            after(&["record", "d", "--tags", "x", "text"]),
+            Some("--tags")
+        );
+        // every other order is free
+        for free in [
+            &["record", "d", "text", "--files", "a"][..],
+            &[
+                "record",
+                "d",
+                "--files",
+                "a",
+                "--type",
+                "convention",
+                "text",
+            ][..],
+            &["record", "d", "--type", "convention", "text"][..],
+            &["record", "d", "--name", "n", "text"][..],
+            &["record", "d", "--files", "a"][..],
+            &["record", "d", "--content", "c"][..],
+        ] {
+            assert_eq!(after(free), None, "{free:?}");
+        }
+    }
 
     /// The declared-flag lists are the drift pins for the dynamic
     /// custom-flag registration: every long flag the derive actually

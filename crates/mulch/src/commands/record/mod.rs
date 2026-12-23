@@ -15,7 +15,7 @@ use crate::cli::{GlobalOpts, RecordArgs};
 use crate::commands::failure::now_iso;
 use crate::commands::hooks_surface::{Adopt, HookPhase};
 use crate::commands::record::batch::{read_batch_file, stdin_batch};
-use crate::commands::record::flag::{build_record, evidence_map};
+use crate::commands::record::flag::{ambiguous_positional_failure, build_record, evidence_map};
 use crate::commands::record::report::{RecordAction, report_record_action, skip_advisory};
 use crate::output::{Failure, print_line};
 
@@ -24,6 +24,16 @@ mod flag;
 mod report;
 
 pub(super) fn run(opts: &GlobalOpts, args: &RecordArgs) -> Result<(), Failure> {
+    // A positional right behind a list flag's value is ambiguous
+    // (mulch-fa19) and is rejected before any store side effect: no
+    // auto-create, no hook.
+    if let Some(flag) = args.content_after_list {
+        return Err(ambiguous_positional_failure(
+            flag,
+            args.content.as_deref().unwrap_or_default(),
+        ));
+    }
+
     // Phase 1 opens the store LOCK-FREE (mulch-7f49): the reference
     // reads its config, auto-creates the domain, and runs the
     // pre-record hooks before any file lock; only the load→mutate→save

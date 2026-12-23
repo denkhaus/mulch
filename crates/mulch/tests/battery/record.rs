@@ -366,43 +366,9 @@ fn record_rejects_an_unused_positional() {
     let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
     let _ = run_in(&ours.0, Path::new(mulch_bin()), &["add", "d"]);
     let advice = UNUSED_POSITIONAL_ADVICE;
-    let cases: [(&str, &[&str], &str); 5] = [
-        (
-            "value behind --files",
-            &[
-                "record",
-                "d",
-                "--type",
-                "reference",
-                "--name",
-                "n",
-                "--description",
-                "d",
-                "--files",
-                "src/a.py",
-                "src/b.py",
-            ],
-            "unused positional argument \"src/b.py\": --description is given as well and \
-             wins over it",
-        ),
-        (
-            "value behind --dir-anchor",
-            &[
-                "record",
-                "d",
-                "--type",
-                "reference",
-                "--name",
-                "n",
-                "--description",
-                "d",
-                "--dir-anchor",
-                "src/a",
-                "src/b",
-            ],
-            "unused positional argument \"src/b\": --description is given as well and wins \
-             over it",
-        ),
+    // (a value directly behind a LIST flag's value has its own rule:
+    // record_rejects_a_positional_behind_a_list_flag)
+    let cases: [(&str, &[&str], &str); 3] = [
         (
             "flag-only builtin",
             &[
@@ -497,6 +463,108 @@ fn record_rejects_an_unused_positional() {
     assert!(
         body.contains("\"content\":\"the convention text\""),
         "shorthand stored: {body}"
+    );
+}
+
+/// A positional right behind a list flag's value is ambiguous and is
+/// rejected before any store side effect (mulch-fa19): `--files a b`
+/// reads as two files and as "a file, then the content". The command
+/// asks for one reading instead of picking; both resolutions work.
+#[test]
+fn record_rejects_a_positional_behind_a_list_flag() {
+    let ours = TempDir::new("ambiguous-pos-ours");
+    let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
+    let config_before = read_store_file(&ours.0, "mulch.config.yaml");
+    let sentence = |token: &str, flag: &str, hint: &str| {
+        format!(
+            "ambiguous positional argument \"{token}\" right after {flag}: another {flag} \
+             value or the content? Write several values as {hint}. Pass the content as \
+             --content, or place it before the flag."
+        )
+    };
+
+    // an unknown domain: no auto-create may happen
+    let run = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "record",
+        "fresh",
+        "--type",
+        "convention",
+        "--files",
+        "src/a.py",
+        "src/b.py",
+    ]);
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, "");
+    assert_eq!(
+        run.stderr,
+        format!(
+            "Error: {}\n",
+            sentence("src/b.py", "--files", "a comma list (--files a,b)")
+        )
+    );
+    // no side effect: no domain, no file
+    assert_eq!(read_store_file(&ours.0, "mulch.config.yaml"), config_before);
+    assert!(!ours.0.join(".mulch/expertise/fresh.jsonl").exists());
+
+    // json carries the bare sentence
+    let json = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "--json",
+        "record",
+        "fresh",
+        "--type",
+        "convention",
+        "--dir-anchor",
+        "src",
+        "stray",
+    ]);
+    assert_eq!(json.code, 1);
+    assert_eq!(
+        json.stderr,
+        error_envelope(
+            "record",
+            &sentence(
+                "stray",
+                "--dir-anchor",
+                "repeats (--dir-anchor a --dir-anchor b)"
+            )
+        )
+    );
+
+    // resolution one: the list is spelled out, the content is a flag
+    let _ = run_in(&ours.0, Path::new(mulch_bin()), &["add", "d"]);
+    let as_flag = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "record",
+        "d",
+        "--type",
+        "convention",
+        "--files",
+        "src/a.py,src/b.py",
+        "--content",
+        "text",
+    ]);
+    assert_eq!(as_flag.code, 0, "{}", as_flag.stderr);
+    // resolution two: the content precedes the flag
+    let before = run_in(&ours.0, Path::new(mulch_bin()), &[
+        "record",
+        "d",
+        "--type",
+        "pattern",
+        "--name",
+        "n",
+        "desc before the flag",
+        "--files",
+        "src/a.py,src/b.py",
+    ]);
+    assert_eq!(before.code, 0, "{}", before.stderr);
+    let body = read_store_file(&ours.0, "expertise/d.jsonl");
+    assert!(body.contains("\"content\":\"text\""), "{body}");
+    assert!(
+        body.contains("\"description\":\"desc before the flag\""),
+        "{body}"
+    );
+    assert!(
+        body.contains("\"files\":[\"src/a.py\",\"src/b.py\"]"),
+        "{body}"
     );
 }
 
