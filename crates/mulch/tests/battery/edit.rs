@@ -328,6 +328,94 @@ fn edit_write_gate_aborts_on_schema_invalid_updates() {
     );
 }
 
+// ---- mulch-67d3: edit carries the evidence flags ----
+
+/// A record's `evidence.commit` is correctable after the code commit:
+/// the flag replaces its key in place, the other keys stay, an empty
+/// flag writes nothing, and a record without evidence gains the object.
+#[test]
+fn edit_evidence_flags_merge_keys_in_place() {
+    let ours = TempDir::new("eev-ours");
+    let _ = run_in(&ours.0, Path::new(mulch_bin()), &["init"]);
+    let id = pattern_p_id();
+    let rec = [
+        "record",
+        "d",
+        "--type",
+        "pattern",
+        "--name",
+        "p",
+        "--description",
+        "d1",
+        "--evidence-commit",
+        "old000",
+        "--evidence-seeds",
+        "mulch-67d3",
+    ];
+    let rec_run = run_in(&ours.0, Path::new(mulch_bin()), &rec);
+    assert_eq!(rec_run.code, 0, "{}", rec_run.stderr);
+
+    // replace commit, keep seeds
+    let edit = ["edit", "d", &id, "--evidence-commit", "new123"];
+    let run = run_in(&ours.0, Path::new(mulch_bin()), &edit);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    let line = read_store_file(&ours.0, "expertise/d.jsonl");
+    assert!(
+        line.contains("\"evidence\":{\"commit\":\"new123\",\"seeds\":\"mulch-67d3\"}"),
+        "commit replaced in place, seeds kept: {line}"
+    );
+    assert!(!line.contains("old000"), "the stale sha is gone: {line}");
+
+    // an empty flag is absent: nothing changes
+    let empty = ["edit", "d", &id, "--evidence-commit", ""];
+    let run = run_in(&ours.0, Path::new(mulch_bin()), &empty);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(
+        read_store_file(&ours.0, "expertise/d.jsonl").contains("\"commit\":\"new123\""),
+        "empty flag writes nothing"
+    );
+
+    // a tracker flag adds its key after the existing ones
+    let add = ["edit", "d", &id, "--evidence-gh", "mulch#1"];
+    let run = run_in(&ours.0, Path::new(mulch_bin()), &add);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(
+        read_store_file(&ours.0, "expertise/d.jsonl")
+            .contains("\"seeds\":\"mulch-67d3\",\"gh\":\"mulch#1\"}"),
+        "new key appended"
+    );
+
+    // a record without evidence gains the object at line end: the
+    // same record, re-seeded with its evidence stripped
+    let mut bare: serde_json::Value = serde_json::from_str(
+        read_store_file(&ours.0, "expertise/d.jsonl")
+            .lines()
+            .next()
+            .expect("one line"),
+    )
+    .expect("json");
+    bare.as_object_mut().expect("object").remove("evidence");
+    let plain = seeded_store(
+        &format!("eev-{id}"),
+        None,
+        &[("d", &format!("{bare}\n"))],
+        &[],
+    );
+    assert!(
+        !bare.to_string().contains("evidence"),
+        "the control line carries no evidence"
+    );
+    let gain = ["edit", "d", &id, "--evidence-commit", "abc1234"];
+    let run = run_in(&plain.0, Path::new(mulch_bin()), &gain);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(
+        read_store_file(&plain.0, "expertise/d.jsonl")
+            .contains("\"evidence\":{\"commit\":\"abc1234\"}}\n"),
+        "evidence appended at line end: {}",
+        read_store_file(&plain.0, "expertise/d.jsonl")
+    );
+}
+
 #[test]
 fn edit_files_flag_drops_for_undeclaring_types_and_orders_new_keys() {
     let ours = TempDir::new("efile-ours");

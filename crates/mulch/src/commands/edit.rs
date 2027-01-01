@@ -1,4 +1,5 @@
-//! `mulch edit <domain> <id>` — in-place field updates.
+//! `mulch edit <domain> <id>` — in-place field updates, including
+//! the record's `evidence` keys (mulch-67d3).
 
 use serde_json::{Map, Value};
 
@@ -9,8 +10,9 @@ use crate::commands::store::locate_record;
 use crate::output::{Failure, print_json, print_line, success_envelope};
 
 /// Runs `edit`: updates fields in place (key positions preserved),
-/// appends files/relates_to/supersedes at line end, never recomputes
-/// the id, and succeeds as a no-op when no flags are given.
+/// appends files/relates_to/supersedes at line end, merges evidence
+/// keys in place, never recomputes the id, and succeeds as a no-op
+/// when no flags are given.
 pub(super) fn run(opts: &GlobalOpts, args: &EditArgs) -> Result<(), Failure> {
     // The record-locator seam: open store, check domain, strict read
     // (reference `readExpertiseFile`), resolve the id. The canonical
@@ -48,6 +50,8 @@ pub(super) fn run(opts: &GlobalOpts, args: &EditArgs) -> Result<(), Failure> {
     }
     set_end_list(&mut record, "relates_to", args.relates_to.as_deref());
     set_end_list(&mut record, "supersedes", args.supersedes.as_deref());
+
+    merge_evidence(&mut record, args)?;
 
     // Record-time-style outcome (no recorded_at inside).
     if let Some(status) = &args.outcome.status {
@@ -163,6 +167,42 @@ fn append_outcome_without_time(
         ));
     };
     array.push(Value::Object(outcome));
+    Ok(())
+}
+
+/// Merges the evidence flags into the record's `evidence` object
+/// (mulch-67d3): each truthy flag replaces its key in place, the
+/// other keys stay; a record without evidence gains the object at
+/// line end. No flag given writes nothing.
+fn merge_evidence(record: &mut Map<String, Value>, args: &EditArgs) -> Result<(), Failure> {
+    let pairs = [
+        ("commit", &args.evidence_commit),
+        ("issue", &args.evidence_issue),
+        ("file", &args.evidence_file),
+        ("bead", &args.evidence_bead),
+        ("seeds", &args.evidence_seeds),
+        ("gh", &args.evidence_gh),
+        ("linear", &args.evidence_linear),
+    ];
+    let given: Vec<(&str, &str)> = pairs
+        .into_iter()
+        .filter_map(|(key, value)| mulch::truthy_str(value.as_deref()).map(|v| (key, v)))
+        .collect();
+    if given.is_empty() {
+        return Ok(());
+    }
+    if !record.contains_key("evidence") {
+        record.insert("evidence".into(), Value::Object(Map::new()));
+    }
+    let Some(evidence) = record.get_mut("evidence").and_then(Value::as_object_mut) else {
+        return Err(Failure::handled(
+            "edit",
+            format!("record {} carries a non-object evidence field", args.id),
+        ));
+    };
+    for (key, value) in given {
+        evidence.insert(key.into(), Value::String(value.to_string()));
+    }
     Ok(())
 }
 

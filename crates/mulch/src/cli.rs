@@ -469,7 +469,8 @@ pub(crate) struct RecordArgs {
     pub(crate) custom: Vec<(String, String)>,
 }
 
-/// Flags of `mulch edit` (reference surface: no tags/evidence/dir-anchor).
+/// Flags of `mulch edit` (reference surface: no tags/dir-anchor; the
+/// evidence flags are ours — mulch-67d3).
 #[derive(Debug, Args)]
 pub(crate) struct EditArgs {
     /// Domain of the record.
@@ -513,6 +514,31 @@ pub(crate) struct EditArgs {
     /// Superseded record ids, comma-separated (appends at line end).
     #[arg(long)]
     pub(crate) supersedes: Option<String>,
+
+    // The evidence flags of `record` (mulch-67d3): each given key
+    // replaces its entry in the record's `evidence` object, the
+    // other keys stay. No git fallback here — an empty flag is
+    // absent, nothing is written.
+    #[arg(long = "evidence-commit")]
+    pub(crate) evidence_commit: Option<String>,
+
+    #[arg(long = "evidence-issue")]
+    pub(crate) evidence_issue: Option<String>,
+
+    #[arg(long = "evidence-file")]
+    pub(crate) evidence_file: Option<String>,
+
+    #[arg(long = "evidence-bead")]
+    pub(crate) evidence_bead: Option<String>,
+
+    #[arg(long = "evidence-seeds")]
+    pub(crate) evidence_seeds: Option<String>,
+
+    #[arg(long = "evidence-gh")]
+    pub(crate) evidence_gh: Option<String>,
+
+    #[arg(long = "evidence-linear")]
+    pub(crate) evidence_linear: Option<String>,
 
     #[command(flatten)]
     pub(crate) outcome: EditOutcomeFlags,
@@ -964,7 +990,7 @@ const RECORD_FLAGS: [&str; 28] = [
 ];
 
 /// `edit`'s own flag names (same law as [`RECORD_FLAGS`]).
-const EDIT_FLAGS: [&str; 14] = [
+const EDIT_FLAGS: [&str; 21] = [
     "classification",
     "content",
     "name",
@@ -975,6 +1001,13 @@ const EDIT_FLAGS: [&str; 14] = [
     "files",
     "relates-to",
     "supersedes",
+    "evidence-commit",
+    "evidence-issue",
+    "evidence-file",
+    "evidence-bead",
+    "evidence-seeds",
+    "evidence-gh",
+    "evidence-linear",
     "outcome-status",
     "outcome-duration",
     "outcome-test-results",
