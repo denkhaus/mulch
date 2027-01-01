@@ -1607,4 +1607,49 @@ canonical rewrite backfills the default blocks (pinned parity)"
         assert!(store.domain_path("d").is_file());
         assert!(store.domain_path("we ird").is_file());
     }
+
+    /// The orphan repair's leg order (mulch-cc4a): adopt → files →
+    /// ONE config rewrite at the end. A failed file leg aborts before
+    /// the rewrite, so the config on disk never names an adopted
+    /// domain whose file pass did not complete — the adoption rides
+    /// in memory only and the next `doctor --fix` re-runs it whole.
+    #[cfg(unix)]
+    #[test]
+    fn orphaned_fix_writes_the_config_only_after_the_file_pass() {
+        let (dir, mut store) = temp_store("orphaned-order");
+        std::fs::write(dir.join(".mulch/expertise/we ird.jsonl"), "").expect("orphan file");
+        let config_path = dir.join(".mulch/mulch.config.yaml");
+        let before = std::fs::read_to_string(&config_path).expect("config");
+        let expertise = dir.join(".mulch/expertise");
+        let permissions = std::fs::metadata(&expertise)
+            .expect("metadata")
+            .permissions();
+        let mut blocked = permissions.clone();
+        blocked.set_readonly(true);
+        std::fs::set_permissions(&expertise, blocked).expect("read-only");
+
+        let rule = StaleRule::from_shelf_life(&store.config().effective_shelf_life());
+        let checks = vec![check("orphaned-domains", Status::Warn)];
+        let outcome = apply_fixes(&mut store, &rule, &[], &checks, &dir);
+
+        // restore first: every assertion below may panic
+        std::fs::set_permissions(&expertise, permissions).expect("writable again");
+        let Err(error) = outcome else {
+            // root writes through a read-only directory: the block
+            // does not hold for that user
+            std::fs::remove_dir_all(&dir).ok();
+            return;
+        };
+        assert!(
+            error.message.contains("d.jsonl"),
+            "the file leg names the domain file: {}",
+            error.message
+        );
+        assert_eq!(
+            std::fs::read_to_string(&config_path).expect("config"),
+            before,
+            "no config rewrite behind a failed file leg"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

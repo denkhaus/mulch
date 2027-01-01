@@ -515,9 +515,18 @@ impl StoreFiles {
     /// Deletes a domain entirely: config entry removed and the live
     /// expertise file deleted (the archive file stays).
     ///
+    /// The config goes FIRST, on purpose (mulch-cc4a): a failed unlink
+    /// leaves the file on disk as an orphan that `doctor --fix`
+    /// re-adopts — the deletion is undone, but no record is lost. The
+    /// reverse order would leave a configured domain without its file,
+    /// the state registration had to be cured of (mulch-d8dc).
+    /// Pinned by `delete_domain_leaves_the_file_when_the_unlink_fails`.
+    ///
     /// # Errors
     ///
-    /// [`Error::Write`] on I/O.
+    /// [`Error::DomainAliases`] when live aliases still resolve to the
+    /// domain, [`Error::Write`] on a config I/O failure,
+    /// [`Error::Remove`] when the unlink fails after the config leg.
     pub fn delete_domain(&mut self, domain: &str) -> Result<()> {
         self.remove_domain(domain)?;
         let path = self.domain_path(domain);
@@ -1385,6 +1394,57 @@ mod tests {
             before
         );
         assert!(!store.domains().iter().any(|domain| domain == "blocked"));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Deletion writes the config BEFORE the unlink (mulch-cc4a, the
+    /// mirror of registration's order): a failed unlink leaves the
+    /// expertise file on disk — an orphan `doctor --fix` re-adopts —
+    /// so no record is ever lost. The reverse order would leave a
+    /// configured domain without its file, the unrecoverable state
+    /// mulch-d8dc removed from registration.
+    #[cfg(unix)]
+    #[test]
+    fn delete_domain_leaves_the_file_when_the_unlink_fails() {
+        let (root, mut store) =
+            testscratch::store_with("cc4a-delete", "version: '1'\ndomains:\n  dev: {}\n", true);
+        let file = root.join(".mulch/expertise/dev.jsonl");
+        std::fs::write(&file, "body\n").expect("domain file");
+        let expertise = root.join(".mulch/expertise");
+        let permissions = std::fs::metadata(&expertise)
+            .expect("metadata")
+            .permissions();
+        let mut blocked = permissions.clone();
+        blocked.set_readonly(true);
+        std::fs::set_permissions(&expertise, blocked).expect("read-only");
+
+        let blocked = store.delete_domain("dev");
+
+        // restore first: every assertion below may panic, and the
+        // scratch has to stay removable
+        std::fs::set_permissions(&expertise, permissions).expect("writable again");
+        let Err(error) = blocked else {
+            // root unlinks through a read-only directory: the block
+            // does not hold for that user
+            std::fs::remove_dir_all(&root).ok();
+            return;
+        };
+        assert!(
+            matches!(error, Error::Remove { .. }),
+            "typed remove error: {error:?}"
+        );
+        let StoreLocation::Open(reopened) = StoreFiles::locate(&root).expect("store opens") else {
+            panic!("the scratch store stays open after a failed delete")
+        };
+        assert!(
+            !reopened.domains().iter().any(|domain| domain == "dev"),
+            "the config leg already ran"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("file"),
+            "body\n",
+            "the unlink leg did not: the records stay on disk"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 
