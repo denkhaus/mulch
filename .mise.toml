@@ -10,7 +10,7 @@
 [tools]
 just = "1.58.0"
 bun = "1.4.0"
-"aqua:nushell/nushell" = "0.115.0"
+"aqua:nushell/nushell" = "0.117.0"
 "aqua:BurntSushi/ripgrep" = "15.2.0"
 # Self-hosting, the strict form (ADR-0007/0008): the repo pins its OWN
 # crates.io release — the session's everyday `mulch` is the published
@@ -34,7 +34,7 @@ lefthook = "2.1.14"
 
 # The GitButler CLI (`but`) pin lived here until the experiment was
 # retired (2026-10-17, mulch-6817) — the checkout runs plain git now.
-"cargo:seeds" = "0.10.0"
+"cargo:seeds" = "0.15.1"
 
 [settings.npm]
 # Non-TTY installs abort on the default backend's interactive approval
